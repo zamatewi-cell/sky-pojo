@@ -68,34 +68,44 @@
 - CI backend job now uploads the report artifact as `backend-jacoco-report`.
 - Current gate scope:
   - package: `com.sky.service.impl`
-  - line coverage: `>= 64%`
-  - branch coverage: `>= 49%`
-- Current local baseline after latest controller expansion:
-  - `LINE`: `64.97%`
-  - `BRANCH`: `49.16%`
-  - targeted controller classes with per-class `LINE >= 83%`:
+  - line coverage: `>= 85%`
+  - branch coverage: `>= 66%`
+- Current local baseline after latest service uplift:
+  - `LINE`: `89.90%`
+  - `BRANCH`: `73.63%`
+  - targeted controller classes with per-class `LINE >= 87%`, `BRANCH = 100%`:
     - `UserController`: `100.00%`
     - `AdminAuthController`: `100.00%`
-    - `AdminCategoryController`: `85.71%`
+    - `AdminCategoryController`: `100.00%`
     - `AdminOrderController`: `100.00%`
     - `AdminProductController`: `90.00%`
     - `AddressController`: `93.33%`
     - `CartController`: `94.74%`
     - `CouponController`: `87.50%`
-    - `CommonController`: `84.62%`
+    - `CommonController`: `100.00%`
     - `MerchantAuthController`: `100.00%`
-    - `MerchantOrderController`: `85.71%`
+    - `MerchantOrderController`: `100.00%`
     - `OrderController`: `94.12%`
     - `PaymentController`: `100.00%`
-    - `ReviewController`: `85.71%`
+    - `ReviewController`: `100.00%`
     - `UserCategoryController`: `100.00%`
     - `UserCenterController`: `100.00%`
-    - `UserProductController`: `83.33%`
-  - targeted runtime-boundary classes with per-class `LINE = 100%`:
+    - `UserProductController`: `100.00%`
+    - current targeted controller branch baseline: `100.00%` where branch counters exist
+  - dedicated controller gate:
+    - `CommonController`: `LINE = 100.00%`, `BRANCH = 100.00%`
+  - targeted runtime-boundary classes with per-class `LINE = 100%`, `BRANCH = 100%`:
     - `JwtConfiguration`: `100.00%`
     - `MyBatisPlusConfig`: `100.00%`
     - `RedisConfiguration`: `100.00%`
     - `SecurityHeadersFilter`: `100.00%`
+    - `TaskConfiguration`: `100.00%`
+    - `WebMvcConfiguration`: `100.00%`
+    - `GlobalExceptionHandler`: `100.00%`
+    - `JwtTokenInterceptor`: `100.00%`
+  - current branch baselines:
+    - `GlobalExceptionHandler`: `100.00%`
+    - `WebMvcConfiguration`: `100.00%`
     - `JwtTokenInterceptor`: `100.00%`
 - Current request/validation contract:
   - request-body and parameter validation failures return `HTTP 400 + Result.error(400, ...)`
@@ -103,4 +113,9 @@
   - frontend `request.ts` interceptors normalize `4xx/5xx` payload messages into rejected `Error(message)`
   - frontend page-level request catches use shared `showRequestError` helpers, so duplicate toasts are deduped across interceptor and view layers
   - `MockMvc` coverage now also locks merchant/user missing-parameter and type-mismatch cases for `page`, `merchantId`, `categoryId`, `selected`, `addressId`, and `orderId`
-- Latest local backend verify after the extra web-boundary coverage pass: `200/200`
+- Latest local backend verify after the admin-merchant/runtime follow-up: `327/327`
+- Latest browser-level endpoint verification:
+  - merchant dashboard: `GET /merchant/order/stats` -> `200`
+  - merchant products: `GET /merchant/product/list?page=1&pageSize=5` -> `200`
+  - admin dashboard: `GET /admin/order/stats` -> `200`
+  - admin merchants: `GET /admin/merchant/list?page=1&pageSize=5` -> `200`

@@ -185,19 +185,22 @@ npm run e2e:integration:strict
 
 ## 12. 2026-03-06 Backend Verification Snapshot
 - `.\maven\bin\mvn.cmd -f backend/pom.xml -DskipTests compile`: pass
-- `.\maven\bin\mvn.cmd -f backend/pom.xml test`: pass (`200/200`)
-- `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`200/200`)
+- `.\maven\bin\mvn.cmd -f backend/pom.xml test`: covered by latest `clean verify` pass (`265/265`)
+- `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`265/265`)
 - Backend compile/test logs no longer show:
   - MySQL Connector/J relocation warning
   - javac annotation processing future warning
   - Mockito / ByteBuddy dynamic agent warning
 - Backend service test coverage was extended with `PaymentServiceImplTest` for payment success/rejection/status-query paths.
-- Backend service test coverage was further extended with `UserServiceImplTest` for register/password/avatar paths.
+- Backend service test coverage was further extended with `UserServiceImplTest` for register/login/profile/password/avatar parse, and avatar IO fallback paths.
 - Backend service test coverage was further extended with `CartServiceImplTest` for stock/quantity/count paths.
 - Backend service test coverage was further extended with `ProductServiceImplTest` for cache-hit/cache-miss/fallback/invalidation paths.
 - Backend service test coverage was further extended with `OrderServiceImplLifecycleTest` for cancel/complete/delete/reorder/detail/list paths.
 - Backend service test coverage was further extended with `OrderServiceImplSubmitGuardTest` for empty-cart/address/product/coupon/stock guard paths.
 - Backend service test coverage was further extended with `OrderServiceImplCouponEdgeTest` for coupon availability/time-window/type/rate/cap paths.
+- Backend service test coverage was further extended with `BackofficeAuthServiceImplTest` for admin info, merchant account guards, merchant profile mapping, and merchant profile update trim/ignore paths.
+- Backend service test coverage was further extended with `ProductServiceImplTest` for category-list cache hit/miss/fallback, merchant-list mapping, new/hot list paths, state toggles, and missing-product delete guard paths.
+- Backend service test coverage was further extended again with `UserServiceImplTest` for current-user profile flows, admin-side info/update paths, and avatar validation/IO error branches.
 - Backend controller test coverage was extended with `AdminAuthControllerTest` and `PaymentControllerTest` using standalone `MockMvc`.
 - Backend controller test coverage was further extended with `AddressControllerTest` and `OrderControllerTest` using standalone `MockMvc`.
 - Backend controller test coverage was further extended with `CartControllerTest`, `CouponControllerTest`, and `UserCenterControllerTest` using standalone `MockMvc`.
@@ -206,40 +209,58 @@ npm run e2e:integration:strict
 - Backend controller test coverage was further extended with `AdminCategoryControllerTest`, `AdminProductControllerTest`, and `AdminOrderControllerTest` using standalone `MockMvc`.
 - Validation failures are now normalized by `GlobalExceptionHandler` as `HTTP 400 + Result.error(400, ...)`, while business exceptions remain `HTTP 200 + Result.error(...)`.
 - Backend controller validation coverage now also includes merchant/user query and path parameter `400` paths in `MerchantOrderControllerTest`, `UserProductControllerTest`, `UserCategoryControllerTest`, `AddressControllerTest`, `PaymentControllerTest`, and `CartControllerTest`.
-- Backend web-boundary coverage now also includes `GlobalExceptionHandlerTest`, `JwtTokenInterceptorTest`, `SecurityHeadersFilterTest`, `JwtConfigurationTest`, `RedisConfigurationTest`, and `MyBatisPlusConfigTest`.
+- Backend web-boundary coverage now also includes `GlobalExceptionHandlerTest`, `JwtTokenInterceptorTest`, `SecurityHeadersFilterTest`, `JwtConfigurationTest`, `RedisConfigurationTest`, `MyBatisPlusConfigTest`, `TaskConfigurationTest`, and `WebMvcConfigurationTest`.
 - Frontend `request.ts` interceptors in `admin` / `merchant` / `user-h5` now normalize `4xx/5xx` responses to `Error(message)`, so page-level catch branches keep receiving business-readable messages.
 - Frontend views now route request failures through shared `showRequestError` helpers, so interceptor-level and page-level error toasts share one dedupe window instead of double popping.
 - JaCoCo report is now generated at `backend/sky-server/target/site/jacoco/index.html`.
 - Current `com.sky.service.impl` coverage gate baseline:
-  - `LINE`: `64.97%`
-  - `BRANCH`: `49.16%`
-  - enforced minimum: `64% / 49%`
+  - `LINE`: `89.90%`
+  - `BRANCH`: `73.63%`
+  - enforced minimum: `85% / 66%`
 - Current targeted controller gate baseline:
   - `UserController`: `100.00%`
   - `AdminAuthController`: `100.00%`
-  - `AdminCategoryController`: `85.71%`
+  - `AdminCategoryController`: `100.00%`
   - `AdminOrderController`: `100.00%`
   - `AdminProductController`: `90.00%`
   - `AddressController`: `93.33%`
   - `CartController`: `94.74%`
   - `CouponController`: `87.50%`
-  - `CommonController`: `84.62%`
+  - `CommonController`: `100.00%`
   - `MerchantAuthController`: `100.00%`
-  - `MerchantOrderController`: `85.71%`
+  - `MerchantOrderController`: `100.00%`
   - `OrderController`: `94.12%`
   - `PaymentController`: `100.00%`
-  - `ReviewController`: `85.71%`
+  - `ReviewController`: `100.00%`
   - `UserCategoryController`: `100.00%`
   - `UserCenterController`: `100.00%`
-  - `UserProductController`: `83.33%`
-  - enforced minimum: targeted controller per-class `LINE >= 83%`
+  - `UserProductController`: `100.00%`
+  - branch baseline: current targeted controller set is at `100.00%` branch where branch counters exist
+  - enforced minimum: targeted controller per-class `LINE >= 87%`, `BRANCH = 100%`
+  - dedicated `CommonController` gate: per-class `LINE = 100%`, `BRANCH = 100%`
 - Current targeted runtime-boundary gate baseline:
   - `JwtConfiguration`: `100.00%`
   - `MyBatisPlusConfig`: `100.00%`
   - `RedisConfiguration`: `100.00%`
   - `SecurityHeadersFilter`: `100.00%`
+  - `TaskConfiguration`: `100.00%`
+  - `WebMvcConfiguration`: `100.00%`
+  - `GlobalExceptionHandler`: `100.00%`
   - `JwtTokenInterceptor`: `100.00%`
-  - enforced minimum: targeted runtime-boundary per-class `LINE = 100%`
+- Latest backend verify snapshot after admin-merchant/runtime follow-up:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify`: pass (`327/327`)
+  - merchant runtime endpoints validated:
+    - `GET /merchant/order/stats`: `200`
+    - `GET /merchant/product/list?page=1&pageSize=5`: `200`
+    - `GET /merchant/category/list`: `200`
+  - admin runtime endpoints validated:
+    - `GET /admin/order/stats`: `200`
+    - `GET /admin/merchant/list?page=1&pageSize=5`: `200`
+  - enforced minimum: targeted runtime-boundary per-class `LINE = 100%`, `BRANCH = 100%`
+- Current handler/interceptor branch baseline:
+  - `GlobalExceptionHandler`: `100.00%`
+  - `WebMvcConfiguration`: `100.00%`
+  - `JwtTokenInterceptor`: `100.00%`
 
 
 

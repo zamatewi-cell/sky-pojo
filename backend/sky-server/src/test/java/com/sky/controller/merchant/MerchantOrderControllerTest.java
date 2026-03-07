@@ -3,8 +3,11 @@ package com.sky.controller.merchant;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sky.context.BaseContext;
+import com.sky.entity.Orders;
 import com.sky.exception.BaseException;
 import com.sky.handler.GlobalExceptionHandler;
+import com.sky.mapper.OrderMapper;
+import com.sky.mapper.ProductMapper;
 import com.sky.service.BackofficeOrderService;
 import com.sky.vo.BackofficeOrderDetailVO;
 import com.sky.vo.BackofficeOrderListVO;
@@ -19,8 +22,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MerchantOrderControllerTest {
 
     private final BackofficeOrderService backofficeOrderService = Mockito.mock(BackofficeOrderService.class);
+    private final OrderMapper orderMapper = Mockito.mock(OrderMapper.class);
+    private final ProductMapper productMapper = Mockito.mock(ProductMapper.class);
 
     private MockMvc mockMvc;
 
@@ -39,6 +46,8 @@ class MerchantOrderControllerTest {
     void setUp() {
         MerchantOrderController controller = new MerchantOrderController();
         ReflectionTestUtils.setField(controller, "backofficeOrderService", backofficeOrderService);
+        ReflectionTestUtils.setField(controller, "orderMapper", orderMapper);
+        ReflectionTestUtils.setField(controller, "productMapper", productMapper);
 
         ObjectMapper objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
@@ -74,13 +83,32 @@ class MerchantOrderControllerTest {
     }
 
     @Test
+    void statsShouldReturnMerchantDashboardMetrics() throws Exception {
+        BaseContext.setCurrentId(1001L);
+        when(orderMapper.selectList(any())).thenReturn(Arrays.asList(
+                todayOrder(1001L, 7001L, new BigDecimal("20.00"), 1),
+                todayOrder(1001L, 7001L, new BigDecimal("30.00"), 4),
+                todayOrder(1001L, 7002L, new BigDecimal("15.00"), 3)
+        ));
+        when(productMapper.selectCount(any())).thenReturn(6L);
+
+        mockMvc.perform(get("/merchant/order/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.todayOrderCount").value(3))
+                .andExpect(jsonPath("$.data.todaySales").value(35))
+                .andExpect(jsonPath("$.data.todayUserCount").value(2))
+                .andExpect(jsonPath("$.data.productCount").value(6));
+    }
+
+    @Test
     void listShouldReturnBadRequestForInvalidPageType() throws Exception {
         BaseContext.setCurrentId(1001L);
 
         mockMvc.perform(get("/merchant/order/list").param("page", "bad"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("page格式不正确"));
+                .andExpect(jsonPath("$.message").value("page\u683c\u5f0f\u4e0d\u6b63\u786e"));
     }
 
     @Test
@@ -118,6 +146,17 @@ class MerchantOrderControllerTest {
     }
 
     @Test
+    void rejectShouldDelegateWithCurrentMerchantId() throws Exception {
+        BaseContext.setCurrentId(1005L);
+
+        mockMvc.perform(put("/merchant/order/reject/3005").param("reason", "late"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(backofficeOrderService).rejectOrder(1005L, 3005L, "late");
+    }
+
+    @Test
     void rejectShouldMapBusinessExceptionThroughAdvice() throws Exception {
         BaseContext.setCurrentId(1005L);
         doThrow(new BaseException("cannot reject shipped order"))
@@ -151,5 +190,14 @@ class MerchantOrderControllerTest {
         vo.setPayAmount(new BigDecimal("39.00"));
         vo.setStatus(3);
         return vo;
+    }
+
+    private Orders todayOrder(Long merchantId, Long userId, BigDecimal payAmount, Integer status) {
+        Orders order = new Orders();
+        order.setMerchantId(merchantId);
+        order.setUserId(userId);
+        order.setPayAmount(payAmount);
+        order.setStatus(status);
+        return order;
     }
 }

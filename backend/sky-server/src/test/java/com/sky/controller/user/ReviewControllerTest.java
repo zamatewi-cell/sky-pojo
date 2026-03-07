@@ -113,6 +113,20 @@ class ReviewControllerTest {
     }
 
     @Test
+    void listMyReviewsShouldReturnCurrentUserCollection() throws Exception {
+        BaseContext.setCurrentId(703L);
+        when(reviewService.listUserReviews(703L)).thenReturn(Result.success(List.of(reviewVo(3L, 9005L, 5, "revisit"))));
+
+        mockMvc.perform(get("/user/review/my"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].id").value(3))
+                .andExpect(jsonPath("$.data[0].content").value("revisit"));
+
+        verify(reviewService).listUserReviews(703L);
+    }
+
+    @Test
     void listMyReviewsShouldMapBusinessExceptionThroughAdvice() throws Exception {
         BaseContext.setCurrentId(703L);
         when(reviewService.listUserReviews(703L)).thenThrow(new BaseException("review history unavailable"));

@@ -55,6 +55,21 @@ class JwtTokenInterceptorTest {
     }
 
     @Test
+    void preHandleShouldRejectAuthorizationHeaderWithoutBearerPrefix() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Token abc");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        BaseException ex = assertThrows(
+                BaseException.class,
+                () -> interceptor.preHandle(request, response, handlerMethod())
+        );
+
+        assertEquals(MessageConstant.USER_NOT_LOGIN, ex.getMessage());
+        assertNull(BaseContext.getCurrentId());
+    }
+
+    @Test
     void preHandleShouldRejectInvalidBearerToken() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer invalid-token");

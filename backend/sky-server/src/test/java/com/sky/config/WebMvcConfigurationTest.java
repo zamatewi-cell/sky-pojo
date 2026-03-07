@@ -114,6 +114,30 @@ class WebMvcConfigurationTest {
         assertEquals(3600L, corsConfiguration.getMaxAge());
     }
 
+    @Test
+    void addCorsMappingsShouldTreatBlankOriginsAsWildcard() {
+        WebMvcConfiguration configuration = newConfiguration(" , ");
+        CorsRegistry registry = new CorsRegistry();
+
+        configuration.addCorsMappings(registry);
+
+        CorsConfiguration corsConfiguration = firstCorsConfiguration(registry);
+        assertIterableEquals(List.of("*"), corsConfiguration.getAllowedOriginPatterns());
+        assertIterableEquals(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"), corsConfiguration.getAllowedMethods());
+    }
+
+    @Test
+    void addCorsMappingsShouldSupportSingleExplicitOrigin() {
+        WebMvcConfiguration configuration = newConfiguration("https://single.example");
+        CorsRegistry registry = new CorsRegistry();
+
+        configuration.addCorsMappings(registry);
+
+        CorsConfiguration corsConfiguration = firstCorsConfiguration(registry);
+        assertIterableEquals(List.of("https://single.example"), corsConfiguration.getAllowedOrigins());
+        assertEquals(Boolean.TRUE, corsConfiguration.getAllowCredentials());
+    }
+
     private WebMvcConfiguration newConfiguration(String allowedOrigins) {
         WebMvcConfiguration configuration = new WebMvcConfiguration();
         ReflectionTestUtils.setField(configuration, "jwtTokenInterceptor", mock(JwtTokenInterceptor.class));

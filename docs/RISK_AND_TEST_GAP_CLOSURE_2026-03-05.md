@@ -561,5 +561,198 @@
 - Verification:
   - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`200/200`)
 
+## 33. 2026-03-07 WebMvc/Task config coverage expansion
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/config/WebMvcConfigurationTest.java`
+  - `backend/sky-server/src/test/java/com/sky/config/TaskConfigurationTest.java`
+  - `backend/sky-server/src/test/java/com/sky/handler/GlobalExceptionHandlerTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - `WebMvcConfiguration` now covers interceptor registration, message-converter insertion, upload resource mapping, wildcard CORS, and explicit-origin CORS
+  - `TaskConfiguration` constructor and `@EnableScheduling` contract are now smoke-covered
+  - `GlobalExceptionHandler` direct coverage now also includes bind/constraint/type-mismatch/unreadable-body branches
+- Gate change:
+  - runtime-boundary `LINE = 100%` gate now also includes:
+    - `TaskConfiguration`
+    - `WebMvcConfiguration`
+- Current web-boundary baseline:
+  - `GlobalExceptionHandler`: `97.22%` line / `64.29%` branch
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`211/211`)
 
+## 34. 2026-03-07 GlobalExceptionHandler full line coverage gate
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/handler/GlobalExceptionHandlerTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - direct `MethodArgumentNotValidException` assertion
+  - bind fallback path when field-error message is blank
+  - remaining helper fallback lines needed to push `GlobalExceptionHandler` to `LINE = 100%`
+- Gate change:
+  - targeted runtime-boundary `LINE = 100%` gate now also includes `GlobalExceptionHandler`
+- Current branch baseline:
+  - `GlobalExceptionHandler`: `71.43%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`213/213`)
 
+## 35. 2026-03-07 Runtime-boundary full branch coverage gate
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/config/WebMvcConfigurationTest.java`
+  - `backend/sky-server/src/test/java/com/sky/handler/GlobalExceptionHandlerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/interceptor/JwtTokenInterceptorTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - `WebMvcConfiguration` now also locks blank-origin fallback to wildcard and single explicit-origin CORS branches
+  - `JwtTokenInterceptor` now also locks malformed `Authorization` header rejection before JWT verification
+  - `GlobalExceptionHandler` now also locks short duplicate-SQL fallback, null SQL message fallback, bind-without-field-error fallback, and validation-without-message fallback
+- Gate change:
+  - targeted runtime-boundary classes now require per-class `LINE = 100%` and `BRANCH = 100%`
+- Current branch baseline:
+  - `GlobalExceptionHandler`: `100.00%`
+  - `WebMvcConfiguration`: `100.00%`
+  - `JwtTokenInterceptor`: `100.00%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`220/220`)
+
+## 36. 2026-03-07 CommonController full coverage gate
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/common/CommonControllerTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - upload path now locks missing-directory creation before file save
+  - upload path now locks `IOException` fallback without going through `MockMvc`
+  - download path now locks missing-file swallow/log branch
+- Gate change:
+  - `CommonController` now has a dedicated per-class gate: `LINE = 100%`, `BRANCH = 100%`
+- Current baseline:
+  - `CommonController`: `100.00%` line / `100.00%` branch
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`223/223`)
+
+## 37. 2026-03-07 BackofficeAuth service coverage expansion
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/BackofficeAuthServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - admin info response mapping
+  - blank merchant account rejection without mapper lookup
+  - merchant password error branch
+  - merchant profile query success and deleted-account rejection
+  - merchant profile update trim/persist path and blank/null ignore path
+- Coverage impact:
+  - `BackofficeAuthServiceImpl`: `45.05% -> 98.90%` line
+  - `BackofficeAuthServiceImpl`: `20.00% -> 80.00%` branch
+  - `com.sky.service.impl`: `64.97% -> 69.51%` line
+  - `com.sky.service.impl`: `49.16% -> 55.49%` branch
+- Gate change:
+  - `com.sky.service.impl` minimum raised from `64% / 49%` to `69% / 55%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`230/230`)
+
+## 38. 2026-03-07 ProductService coverage expansion
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/ProductServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - product-detail miss path when mapper returns null
+  - category-list cache hit, null-list cache write-back, and exception fallback
+  - merchant-list VO mapping
+  - `listNew` default-limit fallback and `listHot` cache-hit path
+  - `updateStatus` / `updateRecommend` / `updateNew` / `updateHot` cache invalidation paths
+  - delete-missing guard branch
+- Coverage impact:
+  - `ProductServiceImpl`: `36.72% -> 80.79%` line
+  - `ProductServiceImpl`: `28.57% -> 54.76%` branch
+  - `com.sky.service.impl`: `69.51% -> 76.74%` line
+  - `com.sky.service.impl`: `55.49% -> 57.81%` branch
+- Gate change:
+  - `com.sky.service.impl` minimum raised from `69% / 55%` to `76% / 57%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`242/242`)
+
+## 39. 2026-03-07 UserService coverage expansion
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/UserServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - phone-duplicate registration rejection
+  - login success, account-missing, password-error, and disabled-account branches
+  - current-user info query/update success and missing-user branches
+  - admin-side user info query/update success and missing-user branches
+  - password-change missing-user and wrong-old-password branches
+  - avatar blank input, malformed data URI, non-base64 data URI, unsupported mime, empty decode, default-prefix fallback, and file-write failure branches
+- Coverage impact:
+  - `UserServiceImpl`: `46.84% -> 96.20%` line
+  - `UserServiceImpl`: `33.87% -> 85.48%` branch
+  - `com.sky.service.impl`: `76.74% -> 83.97%` line
+  - `com.sky.service.impl`: `57.81% -> 64.56%` branch
+- Gate change:
+  - `com.sky.service.impl` minimum raised from `76% / 57%` to `83% / 64%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`265/265`)
+
+## 40. 2026-03-07 CartService and BackofficeOrder coverage expansion
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/CartServiceImplTest.java`
+  - `backend/sky-server/src/test/java/com/sky/service/impl/BackofficeOrderServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - `CartServiceImpl`: product-missing, deleted, disabled, existing-quantity-overflow, explicit-selected insert, cart list, update guard branches, delete/clear/select helpers, selected-cart listing
+  - `BackofficeOrderServiceImpl`: admin/merchant detail miss and success paths, merchant-ownership guards, pagination clamp/default paths, item truncation and empty-item paths, delivery/complete/reject status guards, default reject reason, status-text mapping, and private list-conversion branches
+- Coverage impact:
+  - `CartServiceImpl`: now `100.00%` line, `94.12%` branch
+  - `BackofficeOrderServiceImpl`: now `100.00%` line, `94.64%` branch
+  - `com.sky.service.impl`: `83.97% -> 89.90%` line
+  - `com.sky.service.impl`: `64.56% -> 73.63%` branch
+- Gate change:
+  - `com.sky.service.impl` minimum raised from `83% / 64%` to `85% / 66%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify`: pass (`299/299`)
+
+## 41. 2026-03-07 Targeted controller branch gate
+- Updated:
+  - `backend/sky-server/pom.xml`
+- Gate change:
+  - targeted controller class rule now enforces per-class `LINE >= 83%` and `BRANCH = 100%`
+  - no controller test changes were required because the current targeted controller set already verifies at `100.00%` branch wherever JaCoCo reports branch counters
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify`: pass (`299/299`)
+
+## 42. 2026-03-07 Targeted controller line uplift
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/user/UserProductControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/user/ReviewControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/merchant/MerchantOrderControllerTest.java`
+  - `backend/sky-server/pom.xml`
+- Added coverage:
+  - `UserProductController`: `/hot` success path with default limit
+  - `ReviewController`: `/my` success path with current user context
+  - `MerchantOrderController`: `/reject/{orderId}` success path
+- Coverage impact:
+  - `UserProductController`: `83.33% -> 100.00%` line
+  - `ReviewController`: `85.71% -> 100.00%` line
+  - `MerchantOrderController`: `85.71% -> 100.00%` line
+- Gate change:
+  - targeted controller class minimum raised from `LINE >= 83%` to `LINE >= 85%`
+  - targeted controller class `BRANCH = 100%` gate remains in place
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify`: pass (`302/302`)
+
+## 2026-03-07 Follow-up
+
+- Added backend runtime/admin coverage follow-up:
+  - `AdminMerchantController`
+  - `AdminMerchantControllerTest`
+  - `AdminCategoryControllerTest` success-path coverage for `/status/{id}`
+- Runtime gaps closed:
+  - `GET /merchant/order/stats` -> `200`
+  - `GET /merchant/product/list?page=1&pageSize=5` -> `200`
+  - `GET /merchant/category/list` -> `200`
+  - `GET /admin/order/stats` -> `200`
+  - `GET /admin/merchant/list?page=1&pageSize=5` -> `200`
+- Coverage/gate follow-up:
+  - `AdminCategoryController`: `85.71% -> 100.00%` line
+  - targeted controller class minimum raised from `LINE >= 85%` to `LINE >= 87%`
+  - targeted controller class `BRANCH = 100%` gate remains in place
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify`: pass (`327/327`)

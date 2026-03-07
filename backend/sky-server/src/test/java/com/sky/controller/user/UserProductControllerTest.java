@@ -102,6 +102,19 @@ class UserProductControllerTest {
     }
 
     @Test
+    void listHotShouldUseDefaultLimitWhenMissing() throws Exception {
+        when(productService.listHot(6)).thenReturn(Result.success(List.of(productListVo(8501L, "Hot Product"))));
+
+        mockMvc.perform(get("/user/product/hot"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].id").value(8501))
+                .andExpect(jsonPath("$.data[0].name").value("Hot Product"));
+
+        verify(productService).listHot(6);
+    }
+
+    @Test
     void listHotShouldMapBusinessExceptionThroughAdvice() throws Exception {
         when(productService.listHot(4)).thenThrow(new BaseException("hot list unavailable"));
 

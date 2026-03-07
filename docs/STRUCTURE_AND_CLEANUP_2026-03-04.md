@@ -546,5 +546,145 @@
 - Verification:
   - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `200/200`
 
+## 40. 2026-03-07 WebMvc/Task config coverage expansion
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/config/WebMvcConfigurationTest.java`
+  - `backend/sky-server/src/test/java/com/sky/config/TaskConfigurationTest.java`
+  - `backend/sky-server/src/test/java/com/sky/handler/GlobalExceptionHandlerTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - `WebMvcConfiguration` direct tests now lock interceptor paths, message converters, upload resource mapping, and both CORS branches
+  - `TaskConfiguration` startup contract is now smoke-covered
+  - `GlobalExceptionHandler` direct branch coverage now includes bind/constraint/type-mismatch/unreadable-body paths
+  - JaCoCo targeted runtime-boundary gate now also includes `TaskConfiguration` and `WebMvcConfiguration` with `LINE = 100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `211/211`
 
+## 41. 2026-03-07 GlobalExceptionHandler full line coverage gate
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/handler/GlobalExceptionHandlerTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - `MethodArgumentNotValidException` direct path
+  - blank field-error-message fallback path
+  - `GlobalExceptionHandler` is now at `LINE = 100%`
+  - JaCoCo targeted runtime-boundary gate now also includes `GlobalExceptionHandler`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `213/213`
 
+## 42. 2026-03-07 Runtime-boundary branch gate hardening
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/config/WebMvcConfigurationTest.java`
+  - `backend/sky-server/src/test/java/com/sky/handler/GlobalExceptionHandlerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/interceptor/JwtTokenInterceptorTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - `WebMvcConfiguration` blank-origin wildcard fallback and single explicit-origin CORS branches
+  - `JwtTokenInterceptor` malformed bearer-header rejection branch
+  - `GlobalExceptionHandler` short duplicate-SQL, null SQL message, bind-without-field-error, and validation-without-message fallback branches
+  - targeted runtime-boundary JaCoCo gate now requires `LINE = 100%` and `BRANCH = 100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `220/220`
+
+## 43. 2026-03-07 CommonController gate hardening
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/common/CommonControllerTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - upload now covers missing target-directory creation
+  - upload now covers `IOException` fallback path
+  - download now covers missing-file catch path
+  - `CommonController` now has a dedicated JaCoCo gate with `LINE = 100%` and `BRANCH = 100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `223/223`
+
+## 44. 2026-03-07 BackofficeAuth service gate uplift
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/BackofficeAuthServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - admin info mapping
+  - blank-account and password-error merchant login branches
+  - merchant profile success/deleted branches
+  - merchant profile update trim path and blank/null ignore path
+  - `com.sky.service.impl` JaCoCo gate raised to `LINE >= 69%`, `BRANCH >= 55%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `230/230`
+
+## 45. 2026-03-07 ProductService gate uplift
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/ProductServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - product detail miss path
+  - category list cache-hit/null/fallback paths
+  - merchant list mapping
+  - `listNew` default-limit fallback and `listHot` cache-hit path
+  - status/recommend/new/hot cache invalidation paths
+  - delete-missing guard branch
+  - `com.sky.service.impl` JaCoCo gate raised to `LINE >= 76%`, `BRANCH >= 57%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `242/242`
+
+## 46. 2026-03-07 UserService gate uplift
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/UserServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - registration phone-duplicate branch
+  - login success and account/password/status guard branches
+  - current-user info/update success and missing-user branches
+  - admin-side info/update success and missing-user branches
+  - password-change missing-user and wrong-old-password branches
+  - avatar validation, fallback prefix, and file-write failure branches
+  - `com.sky.service.impl` JaCoCo gate raised to `LINE >= 83%`, `BRANCH >= 64%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `265/265`
+
+## 47. 2026-03-07 CartService and BackofficeOrder gate uplift
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/service/impl/CartServiceImplTest.java`
+  - `backend/sky-server/src/test/java/com/sky/service/impl/BackofficeOrderServiceImplTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - cart product guards, quantity guards, list/delete/clear/select helpers, and selected-cart branches
+  - backoffice order detail guards, pagination defaults/clamps, merchant ownership checks, item truncation/empty paths, status transitions, reject-reason fallback, and status-text mapping
+  - `com.sky.service.impl` JaCoCo gate raised to `LINE >= 85%`, `BRANCH >= 66%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml clean verify` -> `299/299`
+
+## 48. 2026-03-07 Targeted controller branch gate
+- Updated:
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - targeted controller JaCoCo rule now also enforces per-class `BRANCH = 100%` alongside the existing `LINE >= 83%`
+  - no extra controller test edits were needed because the current targeted controller set already satisfies the branch requirement
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `299/299`
+
+## 49. 2026-03-07 Targeted controller line uplift
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/user/UserProductControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/user/ReviewControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/merchant/MerchantOrderControllerTest.java`
+  - `backend/sky-server/pom.xml`
+- Covered:
+  - user-product hot-list success/default-limit path
+  - user-review my-list success path
+  - merchant-order reject success path
+  - targeted controller JaCoCo line gate raised to `LINE >= 85%` while keeping `BRANCH = 100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `302/302`
+
+## 2026-03-07 Follow-up
+
+- Backend runtime/controller follow-up:
+  - added `AdminMerchantController` plus standalone `MockMvc` coverage
+  - added `AdminCategoryControllerTest` success path for `/admin/category/status/{id}`
+- Runtime regressions closed:
+  - merchant dashboard/product/category endpoints now answer `200`
+  - admin dashboard merchant list endpoint now answers `200`
+- Gate change:
+  - targeted controller JaCoCo line gate raised to `LINE >= 87%` while keeping `BRANCH = 100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `327/327`

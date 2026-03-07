@@ -2,8 +2,12 @@ package com.sky.controller.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.sky.entity.Orders;
 import com.sky.exception.BaseException;
 import com.sky.handler.GlobalExceptionHandler;
+import com.sky.mapper.MerchantMapper;
+import com.sky.mapper.OrderMapper;
+import com.sky.mapper.UserMapper;
 import com.sky.service.BackofficeOrderService;
 import com.sky.vo.BackofficeOrderDetailVO;
 import com.sky.vo.BackofficeOrderListVO;
@@ -19,6 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,6 +33,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminOrderControllerTest {
 
     private final BackofficeOrderService backofficeOrderService = Mockito.mock(BackofficeOrderService.class);
+    private final OrderMapper orderMapper = Mockito.mock(OrderMapper.class);
+    private final UserMapper userMapper = Mockito.mock(UserMapper.class);
+    private final MerchantMapper merchantMapper = Mockito.mock(MerchantMapper.class);
 
     private MockMvc mockMvc;
 
@@ -35,6 +43,9 @@ class AdminOrderControllerTest {
     void setUp() {
         AdminOrderController controller = new AdminOrderController();
         ReflectionTestUtils.setField(controller, "backofficeOrderService", backofficeOrderService);
+        ReflectionTestUtils.setField(controller, "orderMapper", orderMapper);
+        ReflectionTestUtils.setField(controller, "userMapper", userMapper);
+        ReflectionTestUtils.setField(controller, "merchantMapper", merchantMapper);
 
         ObjectMapper objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
@@ -84,7 +95,26 @@ class AdminOrderControllerTest {
         mockMvc.perform(get("/admin/order/list").param("page", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("page格式不正确"));
+                .andExpect(jsonPath("$.message").value("page\u683c\u5f0f\u4e0d\u6b63\u786e"));
+    }
+
+    @Test
+    void statsShouldReturnDashboardMetrics() throws Exception {
+        when(orderMapper.selectList(any())).thenReturn(List.of(
+                todayOrder(new BigDecimal("20.00"), 1),
+                todayOrder(new BigDecimal("30.00"), 4),
+                todayOrder(new BigDecimal("40.00"), 2)
+        ));
+        when(userMapper.selectCount(any())).thenReturn(12L);
+        when(merchantMapper.selectCount(any())).thenReturn(4L);
+
+        mockMvc.perform(get("/admin/order/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.userCount").value(12))
+                .andExpect(jsonPath("$.data.merchantCount").value(4))
+                .andExpect(jsonPath("$.data.todayOrderCount").value(3))
+                .andExpect(jsonPath("$.data.todaySales").value(60));
     }
 
     @Test
@@ -131,5 +161,12 @@ class AdminOrderControllerTest {
         vo.setPayAmount(new BigDecimal("66.00"));
         vo.setStatus(3);
         return vo;
+    }
+
+    private Orders todayOrder(BigDecimal payAmount, Integer status) {
+        Orders order = new Orders();
+        order.setPayAmount(payAmount);
+        order.setStatus(status);
+        return order;
     }
 }

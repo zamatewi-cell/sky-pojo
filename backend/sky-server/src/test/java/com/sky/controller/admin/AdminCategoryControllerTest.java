@@ -156,6 +156,17 @@ class AdminCategoryControllerTest {
                 .andExpect(jsonPath("$.msg").value("category in use"));
     }
 
+    @Test
+    void updateStatusShouldDelegateSuccessPath() throws Exception {
+        when(categoryService.updateStatus(1602L, 1)).thenReturn(Result.success());
+
+        mockMvc.perform(put("/admin/category/status/1602").param("status", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(categoryService).updateStatus(1602L, 1);
+    }
+
     private CategoryDTO categoryDto(Long merchantId, String name, Integer sort) {
         CategoryDTO dto = new CategoryDTO();
         dto.setMerchantId(merchantId);

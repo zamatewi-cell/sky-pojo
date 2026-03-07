@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -123,6 +124,77 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void getProductByIdShouldReturnErrorWhenMapperReturnsNull() {
+        String cacheKey = RedisConstant.PRODUCT_CACHE_KEY + 103L;
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(productMapper.selectProductVOById(103L)).thenReturn(null);
+
+        Result<ProductVO> result = productService.getProductById(103L);
+
+        Assertions.assertEquals(500, result.getCode());
+        Assertions.assertNull(result.getData());
+        verify(productMapper).selectProductVOById(103L);
+    }
+
+    @Test
+    void listByCategoryIdShouldReturnCachedValueWithoutMapperLookup() {
+        ProductListVO cached = new ProductListVO();
+        cached.setId(111L);
+        cached.setName("Cached Category Product");
+        String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:8";
+        when(redisUtil.get(cacheKey)).thenReturn(JSON.toJSONString(List.of(cached)));
+
+        Result<List<ProductListVO>> result = productService.listByCategoryId(8L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals("Cached Category Product", result.getData().get(0).getName());
+        verify(productMapper, never()).selectByCategoryId(8L);
+    }
+
+    @Test
+    void listByCategoryIdShouldCacheEmptyListWhenMapperReturnsNull() {
+        String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:9";
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(productMapper.selectByCategoryId(9L)).thenReturn(null);
+
+        Result<List<ProductListVO>> result = productService.listByCategoryId(9L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
+        verify(redisUtil).set(eq(cacheKey), eq("[]"), eq(RedisConstant.PRODUCT_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listByCategoryIdShouldReturnEmptyListWhenQueryThrows() {
+        String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:10";
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(productMapper.selectByCategoryId(10L)).thenThrow(new SilentRuntimeException("category query failed"));
+
+        Result<List<ProductListVO>> result = productService.listByCategoryId(10L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
+        verify(redisUtil, never()).set(eq(cacheKey), any(), anyLong(), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listByMerchantIdShouldMapProductsToVoList() {
+        Product product = buildProduct(120L, "Merchant Product");
+        product.setMerchantId(77L);
+        when(productMapper.selectList(any())).thenReturn(List.of(product));
+
+        Result<List<ProductVO>> result = productService.listByMerchantId(77L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals(120L, result.getData().get(0).getId());
+        Assertions.assertEquals("Merchant Product", result.getData().get(0).getName());
+    }
+
+    @Test
     void listRecommendShouldFallbackToLatestListWhenPrimaryQueryFails() {
         Product latestProduct = buildProduct(201L, "Fallback Product");
         String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "recommend:4";
@@ -140,6 +212,41 @@ class ProductServiceImplTest {
         verify(productMapper).selectRecommendList(4);
         verify(productMapper).selectLatestList(4);
         verify(redisUtil).set(eq(cacheKey), any(), eq(RedisConstant.PRODUCT_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listNewShouldUseDefaultLimitAndFallbackToLatestList() {
+        Product latestProduct = buildProduct(202L, "New Fallback Product");
+        String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "new:6";
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(productMapper.selectNewList(6)).thenThrow(new SilentRuntimeException("new list failed"));
+        when(productMapper.selectLatestList(6)).thenReturn(List.of(latestProduct));
+
+        Result<List<ProductListVO>> result = productService.listNew(null);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals("New Fallback Product", result.getData().get(0).getName());
+        verify(productMapper).selectNewList(6);
+        verify(productMapper).selectLatestList(6);
+        verify(redisUtil).set(eq(cacheKey), any(), eq(RedisConstant.PRODUCT_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listHotShouldReturnCachedValueWithoutMapperLookup() {
+        ProductListVO cached = new ProductListVO();
+        cached.setId(203L);
+        cached.setName("Cached Hot Product");
+        String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "hot:5";
+        when(redisUtil.get(cacheKey)).thenReturn(JSON.toJSONString(List.of(cached)));
+
+        Result<List<ProductListVO>> result = productService.listHot(5);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals("Cached Hot Product", result.getData().get(0).getName());
+        verify(productMapper, never()).selectHotList(5);
+        verify(productMapper, never()).selectLatestList(5);
     }
 
     @Test
@@ -172,6 +279,57 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void updateStatusShouldPersistStatusAndDeleteDetailCache() {
+        when(productMapper.updateById(any(Product.class))).thenReturn(1);
+
+        Result<Void> result = productService.updateStatus(350L, 0);
+
+        Assertions.assertEquals(200, result.getCode());
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productMapper).updateById(captor.capture());
+        Assertions.assertEquals(350L, captor.getValue().getId());
+        Assertions.assertEquals(0, captor.getValue().getStatus());
+        verify(redisUtil).delete(RedisConstant.PRODUCT_CACHE_KEY + 350L);
+    }
+
+    @Test
+    void updateRecommendShouldDeleteRecommendCaches() {
+        when(productMapper.updateById(any(Product.class))).thenReturn(1);
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "recommend:*"))
+                .thenReturn(List.of("sky:product:list:recommend:6", "sky:product:list:recommend:10"));
+
+        Result<Void> result = productService.updateRecommend(360L, 1);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(redisUtil).delete("sky:product:list:recommend:6");
+        verify(redisUtil).delete("sky:product:list:recommend:10");
+    }
+
+    @Test
+    void updateNewShouldDeleteNewCaches() {
+        when(productMapper.updateById(any(Product.class))).thenReturn(1);
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "new:*"))
+                .thenReturn(List.of("sky:product:list:new:6"));
+
+        Result<Void> result = productService.updateNew(370L, 1);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(redisUtil).delete("sky:product:list:new:6");
+    }
+
+    @Test
+    void updateHotShouldDeleteHotCaches() {
+        when(productMapper.updateById(any(Product.class))).thenReturn(1);
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "hot:*"))
+                .thenReturn(List.of("sky:product:list:hot:6"));
+
+        Result<Void> result = productService.updateHot(380L, 1);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(redisUtil).delete("sky:product:list:hot:6");
+    }
+
+    @Test
     void deleteProductShouldMarkDeletedAndClearCaches() {
         Product product = buildProduct(401L, "Delete Me");
         product.setCategoryId(51L);
@@ -200,6 +358,16 @@ class ProductServiceImplTest {
         verify(redisUtil).delete(RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:51");
         verify(redisUtil).delete("sky:product:list:recommend:6");
         verify(redisUtil).delete("sky:product:list:hot:6");
+    }
+
+    @Test
+    void deleteProductShouldReturnErrorWhenProductDoesNotExist() {
+        when(productMapper.selectById(499L)).thenReturn(null);
+
+        Result<Void> result = productService.deleteProduct(499L);
+
+        Assertions.assertEquals(500, result.getCode());
+        verifyNoInteractions(redisUtil);
     }
 
     private Product buildProduct(Long id, String name) {

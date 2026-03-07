@@ -8,9 +8,13 @@ import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.core.MethodParameter;
 
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.Collections;
@@ -49,6 +53,26 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(500, result.getCode());
         assertEquals("'alice'" + MessageConstant.ALREADY_EXISTS, result.getMessage());
+    }
+
+    @Test
+    void exceptionHandlerShouldFallbackUsernameWhenDuplicateSqlErrorHasShortMessage() {
+        Result<String> result = handler.exceptionHandler(
+                new SQLIntegrityConstraintViolationException("Duplicate entry")
+        );
+
+        assertEquals(500, result.getCode());
+        assertEquals("记录" + MessageConstant.ALREADY_EXISTS, result.getMessage());
+    }
+
+    @Test
+    void exceptionHandlerShouldFallbackUnknownSqlErrorMessageWhenSqlMessageIsNull() {
+        Result<String> result = handler.exceptionHandler(
+                new SQLIntegrityConstraintViolationException((String) null)
+        );
+
+        assertEquals(500, result.getCode());
+        assertEquals(MessageConstant.UNKNOWN_ERROR, result.getMessage());
     }
 
     @Test
@@ -94,6 +118,59 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void exceptionHandlerShouldFallbackBadRequestMessageForBindExceptionWithoutFieldErrorMessage() {
+        BindException bindException = new BindException(new Object(), "target");
+        bindException.addError(new FieldError("target", "phone", null, false, null, null, " "));
+
+        ResponseEntity<Result<String>> response = handler.exceptionHandler(bindException);
+
+        assertEquals(400, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(400, response.getBody().getCode());
+        assertNotNull(response.getBody().getMessage());
+    }
+
+    @Test
+    void exceptionHandlerShouldFallbackBadRequestMessageForBindExceptionWithoutFieldError() {
+        BindException bindException = new BindException(new Object(), "target");
+
+        ResponseEntity<Result<String>> response = handler.exceptionHandler(bindException);
+
+        assertEquals(400, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(400, response.getBody().getCode());
+        assertNotNull(response.getBody().getMessage());
+    }
+
+    @Test
+    void exceptionHandlerShouldFallbackBadRequestMessageForMethodArgumentNotValidWithoutFieldErrorMessage() throws NoSuchMethodException {
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new DummyRequest(), "dummyRequest");
+        bindingResult.addError(new FieldError("dummyRequest", "name", null, false, null, null, null));
+        MethodArgumentNotValidException exception = new MethodArgumentNotValidException(dummyMethodParameter(), bindingResult);
+
+        ResponseEntity<Result<String>> response = handler.exceptionHandler(exception);
+
+        assertEquals(400, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(400, response.getBody().getCode());
+        assertNotNull(response.getBody().getMessage());
+    }
+
+    @Test
+    void exceptionHandlerShouldReturnBadRequestEntityForMethodArgumentNotValidException() throws NoSuchMethodException {
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new DummyRequest(), "dummyRequest");
+        bindingResult.addError(new FieldError("dummyRequest", "name", "bad request body"));
+        MethodArgumentNotValidException exception = new MethodArgumentNotValidException(dummyMethodParameter(), bindingResult);
+
+        ResponseEntity<Result<String>> response = handler.exceptionHandler(exception);
+
+        assertEquals(400, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(400, response.getBody().getCode());
+        assertEquals("bad request body", response.getBody().getMessage());
+    }
+
+    @Test
     void exceptionHandlerShouldReturnBadRequestEntityForConstraintViolationException() {
         @SuppressWarnings("unchecked")
         ConstraintViolation<Object> violation = mock(ConstraintViolation.class);
@@ -136,12 +213,25 @@ class GlobalExceptionHandlerTest {
     @Test
     void exceptionHandlerShouldReturnBadRequestEntityForUnreadableMessage() {
         ResponseEntity<Result<String>> response = handler.exceptionHandler(
-                new HttpMessageNotReadableException("bad body")
+                new HttpMessageNotReadableException("bad body", new MockHttpInputMessage(new byte[0]))
         );
 
         assertEquals(400, response.getStatusCode().value());
         assertNotNull(response.getBody());
         assertEquals(400, response.getBody().getCode());
         assertNotNull(response.getBody().getMessage());
+    }
+
+    private MethodParameter dummyMethodParameter() throws NoSuchMethodException {
+        return new MethodParameter(DummyController.class.getDeclaredMethod("submit", DummyRequest.class), 0);
+    }
+
+    private static final class DummyController {
+        @SuppressWarnings("unused")
+        public void submit(DummyRequest request) {
+        }
+    }
+
+    private static final class DummyRequest {
     }
 }

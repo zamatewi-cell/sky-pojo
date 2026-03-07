@@ -1,24 +1,26 @@
 package com.sky.constant;
 
-/**
- * 消息常量
- */
 public class MessageConstant {
 
-    public static final String PASSWORD_ERROR = "密码错误";
-    public static final String ACCOUNT_NOT_FOUND = "账号不存在";
-    public static final String ACCOUNT_LOCKED = "账号被锁定";
-    public static final String ALREADY_EXISTS = "已存在";
-    public static final String UNKNOWN_ERROR = "未知错误";
-    public static final String USER_NOT_LOGIN = "用户未登录";
-    public static final String LOGIN_FAILED = "登录失败";
-    public static final String UPLOAD_FAILED = "文件上传失败";
-    public static final String PASSWORD_EDIT_FAILED = "密码修改失败";
-    public static final String ORDER_STATUS_ERROR = "订单状态错误";
-    public static final String ORDER_NOT_FOUND = "订单不存在";
-    public static final String PRODUCT_NOT_FOUND = "商品不存在";
-    public static final String PRODUCT_STOCK_ERROR = "商品库存不足";
-    public static final String SHOPPING_CART_IS_NULL = "购物车为空";
-    public static final String ADDRESS_BOOK_IS_NULL = "地址为空";
-    public static final String ORDER_NOT_PAY = "订单未支付";
+    public static final String PASSWORD_ERROR = "\u5bc6\u7801\u9519\u8bef";
+    public static final String ACCOUNT_NOT_FOUND = "\u8d26\u53f7\u4e0d\u5b58\u5728";
+    public static final String ACCOUNT_LOCKED = "\u8d26\u53f7\u88ab\u9501\u5b9a";
+    public static final String ALREADY_EXISTS = "\u5df2\u5b58\u5728";
+    public static final String UNKNOWN_ERROR = "\u672a\u77e5\u9519\u8bef";
+    public static final String USER_NOT_LOGIN = "\u7528\u6237\u672a\u767b\u5f55";
+    public static final String LOGIN_FAILED = "\u767b\u5f55\u5931\u8d25";
+    public static final String UPLOAD_FAILED = "\u6587\u4ef6\u4e0a\u4f20\u5931\u8d25";
+    public static final String PASSWORD_EDIT_FAILED = "\u5bc6\u7801\u4fee\u6539\u5931\u8d25";
+    public static final String ORDER_STATUS_ERROR = "\u8ba2\u5355\u72b6\u6001\u9519\u8bef";
+    public static final String ORDER_NOT_FOUND = "\u8ba2\u5355\u4e0d\u5b58\u5728";
+    public static final String MERCHANT_NOT_FOUND = "\u5546\u5bb6\u4e0d\u5b58\u5728";
+    public static final String PRODUCT_NOT_FOUND = "\u5546\u54c1\u4e0d\u5b58\u5728";
+    public static final String CATEGORY_NOT_FOUND = "\u5206\u7c7b\u4e0d\u5b58\u5728";
+    public static final String PRODUCT_STOCK_ERROR = "\u5546\u54c1\u5e93\u5b58\u4e0d\u8db3";
+    public static final String SHOPPING_CART_IS_NULL = "\u8d2d\u7269\u8f66\u4e3a\u7a7a";
+    public static final String ADDRESS_BOOK_IS_NULL = "\u5730\u5740\u4e3a\u7a7a";
+    public static final String ORDER_NOT_PAY = "\u8ba2\u5355\u672a\u652f\u4ed8";
+
+    private MessageConstant() {
+    }
 }
