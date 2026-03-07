@@ -1,0 +1,236 @@
+package com.sky.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.sky.constant.RedisConstant;
+import com.sky.dto.ProductDTO;
+import com.sky.entity.Product;
+import com.sky.mapper.ProductMapper;
+import com.sky.result.Result;
+import com.sky.utils.RedisUtil;
+import com.sky.vo.ProductListVO;
+import com.sky.vo.ProductVO;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ProductServiceImplTest {
+
+    @Mock
+    private ProductMapper productMapper;
+
+    @Mock
+    private RedisUtil redisUtil;
+
+    private ProductServiceImpl productService;
+
+    @BeforeEach
+    void setUp() {
+        productService = new ProductServiceImpl();
+        ReflectionTestUtils.setField(productService, "baseMapper", productMapper);
+        ReflectionTestUtils.setField(productService, "redisUtil", redisUtil);
+    }
+
+    @Test
+    void addProductShouldApplyDefaultFlagsAndClearRelatedCaches() {
+        ProductDTO productDTO = new ProductDTO();
+        productDTO.setMerchantId(11L);
+        productDTO.setCategoryId(21L);
+        productDTO.setName("New Product");
+        productDTO.setPrice(new BigDecimal("18.80"));
+        productDTO.setStock(20);
+
+        when(productMapper.insert(any(Product.class))).thenReturn(1);
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "recommend:*"))
+                .thenReturn(List.of("sky:product:list:recommend:6"));
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "new:*"))
+                .thenReturn(List.of("sky:product:list:new:6"));
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "hot:*"))
+                .thenReturn(List.of("sky:product:list:hot:6"));
+
+        Result<Void> result = productService.addProduct(productDTO);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productMapper).insert(captor.capture());
+        Product savedProduct = captor.getValue();
+        Assertions.assertEquals(11L, savedProduct.getMerchantId());
+        Assertions.assertEquals(21L, savedProduct.getCategoryId());
+        Assertions.assertEquals("New Product", savedProduct.getName());
+        Assertions.assertEquals(new BigDecimal("18.80"), savedProduct.getPrice());
+        Assertions.assertEquals(20, savedProduct.getStock());
+        Assertions.assertEquals(0, savedProduct.getSales());
+        Assertions.assertEquals(1, savedProduct.getStatus());
+        Assertions.assertEquals(0, savedProduct.getIsDeleted());
+        Assertions.assertEquals(0, savedProduct.getIsRecommend());
+        Assertions.assertEquals(0, savedProduct.getIsNew());
+        Assertions.assertEquals(0, savedProduct.getIsHot());
+
+        verify(redisUtil).delete(RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:21");
+        verify(redisUtil).delete("sky:product:list:recommend:6");
+        verify(redisUtil).delete("sky:product:list:new:6");
+        verify(redisUtil).delete("sky:product:list:hot:6");
+    }
+
+    @Test
+    void getProductByIdShouldReturnCachedValueWithoutMapperLookup() {
+        ProductVO cachedProduct = buildProductVO(101L, "Cached Product");
+        String cacheKey = RedisConstant.PRODUCT_CACHE_KEY + 101L;
+        when(redisUtil.get(cacheKey)).thenReturn(JSON.toJSONString(cachedProduct));
+
+        Result<ProductVO> result = productService.getProductById(101L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals(101L, result.getData().getId());
+        Assertions.assertEquals("Cached Product", result.getData().getName());
+        verify(productMapper, never()).selectProductVOById(anyLong());
+        verify(redisUtil, never()).set(eq(cacheKey), any(), anyLong(), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void getProductByIdShouldLoadFromMapperAndWriteCacheWhenMiss() {
+        ProductVO dbProduct = buildProductVO(102L, "DB Product");
+        String cacheKey = RedisConstant.PRODUCT_CACHE_KEY + 102L;
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(productMapper.selectProductVOById(102L)).thenReturn(dbProduct);
+
+        Result<ProductVO> result = productService.getProductById(102L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals("DB Product", result.getData().getName());
+        verify(productMapper).selectProductVOById(102L);
+        verify(redisUtil).set(eq(cacheKey), eq(JSON.toJSONString(dbProduct)),
+                eq(RedisConstant.PRODUCT_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listRecommendShouldFallbackToLatestListWhenPrimaryQueryFails() {
+        Product latestProduct = buildProduct(201L, "Fallback Product");
+        String cacheKey = RedisConstant.PRODUCT_LIST_CACHE_KEY + "recommend:4";
+
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(productMapper.selectRecommendList(4)).thenThrow(new SilentRuntimeException("legacy schema mismatch"));
+        when(productMapper.selectLatestList(4)).thenReturn(List.of(latestProduct));
+
+        Result<List<ProductListVO>> result = productService.listRecommend(4);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals("Fallback Product", result.getData().get(0).getName());
+        verify(productMapper).selectRecommendList(4);
+        verify(productMapper).selectLatestList(4);
+        verify(redisUtil).set(eq(cacheKey), any(), eq(RedisConstant.PRODUCT_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void updateProductShouldDeleteDetailAndListCaches() {
+        ProductDTO productDTO = new ProductDTO();
+        productDTO.setId(301L);
+        productDTO.setMerchantId(31L);
+        productDTO.setCategoryId(41L);
+        productDTO.setName("Updated Product");
+        productDTO.setPrice(new BigDecimal("29.90"));
+        productDTO.setStock(12);
+
+        when(productMapper.updateById(any(Product.class))).thenReturn(1);
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "recommend:*"))
+                .thenReturn(List.of("sky:product:list:recommend:6", "sky:product:list:recommend:10"));
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "new:*"))
+                .thenReturn(List.of("sky:product:list:new:6"));
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "hot:*"))
+                .thenReturn(List.of("sky:product:list:hot:6"));
+
+        Result<Void> result = productService.updateProduct(productDTO);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(redisUtil).delete(RedisConstant.PRODUCT_CACHE_KEY + 301L);
+        verify(redisUtil).delete(RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:41");
+        verify(redisUtil).delete("sky:product:list:recommend:6");
+        verify(redisUtil).delete("sky:product:list:recommend:10");
+        verify(redisUtil).delete("sky:product:list:new:6");
+        verify(redisUtil).delete("sky:product:list:hot:6");
+    }
+
+    @Test
+    void deleteProductShouldMarkDeletedAndClearCaches() {
+        Product product = buildProduct(401L, "Delete Me");
+        product.setCategoryId(51L);
+        product.setMerchantId(61L);
+
+        when(productMapper.selectById(401L)).thenReturn(product);
+        when(productMapper.updateById(any(Product.class))).thenReturn(1);
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "recommend:*"))
+                .thenReturn(List.of("sky:product:list:recommend:6"));
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "new:*"))
+                .thenReturn(List.of());
+        when(redisUtil.keys(RedisConstant.PRODUCT_LIST_CACHE_KEY + "hot:*"))
+                .thenReturn(List.of("sky:product:list:hot:6"));
+
+        Result<Void> result = productService.deleteProduct(401L);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productMapper).updateById(captor.capture());
+        Product updatedProduct = captor.getValue();
+        Assertions.assertEquals(1, updatedProduct.getIsDeleted());
+        Assertions.assertNotNull(updatedProduct.getUpdateTime());
+
+        verify(redisUtil).delete(RedisConstant.PRODUCT_CACHE_KEY + 401L);
+        verify(redisUtil).delete(RedisConstant.PRODUCT_LIST_CACHE_KEY + "category:51");
+        verify(redisUtil).delete("sky:product:list:recommend:6");
+        verify(redisUtil).delete("sky:product:list:hot:6");
+    }
+
+    private Product buildProduct(Long id, String name) {
+        Product product = new Product();
+        product.setId(id);
+        product.setName(name);
+        product.setPrice(new BigDecimal("19.90"));
+        product.setOriginalPrice(new BigDecimal("22.90"));
+        product.setSales(8);
+        product.setIsRecommend(1);
+        product.setIsNew(0);
+        product.setIsHot(1);
+        product.setStatus(1);
+        product.setStock(30);
+        product.setIsDeleted(0);
+        return product;
+    }
+
+    private ProductVO buildProductVO(Long id, String name) {
+        ProductVO productVO = new ProductVO();
+        productVO.setId(id);
+        productVO.setName(name);
+        productVO.setPrice(new BigDecimal("15.80"));
+        productVO.setStock(16);
+        productVO.setStatus(1);
+        return productVO;
+    }
+
+    private static class SilentRuntimeException extends RuntimeException {
+        private SilentRuntimeException(String message) {
+            super(message, null, false, false);
+        }
+    }
+}

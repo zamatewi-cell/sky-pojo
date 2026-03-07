@@ -1,0 +1,35 @@
+{
+  "name": "sky-delivery-pm-h5",
+  "version": "1.0.0",
+  "description": "苍穹外卖 ProMax - 用户端H5",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc && vite build",
+    "preview": "vite preview",
+    "e2e": "npx playwright test",
+    "e2e:mock": "npx playwright test e2e/mock --reporter=line",
+    "e2e:integration": "npx playwright test e2e --grep @integration --reporter=line",
+    "e2e:integration:strict": "node ./scripts/run-e2e-integration-strict.mjs",
+    "e2e:headed": "npx playwright test --headed",
+    "e2e:report": "npx playwright show-report"
+  },
+  "dependencies": {
+    "@amap/amap-jsapi-loader": "^1.0.1",
+    "@element-plus/icons-vue": "^2.3.0",
+    "axios": "^1.6.0",
+    "element-plus": "^2.4.0",
+    "pinia": "^2.1.0",
+    "vue": "^3.4.0",
+    "vue-router": "^4.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "^24.10.13",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "sass": "^1.69.0",
+    "typescript": "^5.3.0",
+    "vite": "^7.3.1",
+    "vue-tsc": "^3.2.5"
+  }
+}

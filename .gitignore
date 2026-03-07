@@ -1,0 +1,31 @@
+# Java build outputs
+**/target/
+*.class
+
+# Frontend dependencies and build/cache outputs
+**/node_modules/
+**/dist/
+**/.vite/
+**/.tmp/
+**/.npm-cache/
+**/.npm-cache-audit/
+**/coverage/
+**/playwright-report/
+**/test-results/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Environment/local config
+.env
+.env.local
+.env.*.local
+
+# OS/editor artifacts
+.DS_Store
+Thumbs.db
+
+# Local cleanup backups
+.cleanup_backup/

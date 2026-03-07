@@ -1,0 +1,59 @@
+// 苍穹外卖 ProMax - 主题变量
+
+// 主色调 - 暖色系
+$primary-color: #FF6B35;        // 活力橙
+$primary-light: #FF8C42;        // 温暖橙
+$primary-lighter: #FFB347;      // 柔和橙
+$primary-yellow: #FFD166;       // 阳光黄
+
+// 辅助色
+$secondary-blue: #2D3047;       // 深邃蓝
+$secondary-green: #419D78;      // 清新绿
+$secondary-purple: #E0AAFF;     // 梦幻紫
+$secondary-red: #FF6B6B;        // 热情红
+
+// 中性色
+$text-primary: #1A1A2E;         // 主要文字
+$text-secondary: #4A4A68;       // 次要文字
+$text-tertiary: #9A9AB0;        // 辅助文字
+$bg-color: #F5F5F7;             // 背景色
+$white: #FFFFFF;
+
+// 功能色
+$success-color: #419D78;
+$warning-color: #FFB347;
+$error-color: #FF6B6B;
+$info-color: #2D3047;
+
+// 边框颜色
+$border-color: #E5E5E5;
+
+// 字体
+$font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+// 字体大小
+$font-size-xs: 12px;
+$font-size-sm: 14px;
+$font-size-base: 16px;
+$font-size-lg: 18px;
+$font-size-xl: 20px;
+$font-size-xxl: 24px;
+
+// 间距
+$spacing-xs: 4px;
+$spacing-sm: 8px;
+$spacing-base: 16px;
+$spacing-lg: 24px;
+$spacing-xl: 32px;
+
+// 圆角
+$border-radius-sm: 4px;
+$border-radius-base: 8px;
+$border-radius-lg: 12px;
+$border-radius-xl: 16px;
+$border-radius-round: 50%;
+
+// 阴影
+$box-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.05);
+$box-shadow-base: 0 4px 12px rgba(0, 0, 0, 0.1);
+$box-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.15);

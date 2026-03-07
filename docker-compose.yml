@@ -1,0 +1,110 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: sky-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_dev_password}
+      MYSQL_DATABASE: ${DB_NAME:-sky_delivery_pm}
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/01_init.sql
+      - ./backend/sql/demo_data.sql:/docker-entrypoint-initdb.d/02_demo_data.sql
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - sky-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sky-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - sky-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      timeout: 20s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: sky-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      - upload_data:/app/upload
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-sky_delivery_pm}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-change_me_dev_password}
+      DB_USE_SSL: ${DB_USE_SSL:-false}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: ${REDIS_DB:-0}
+      JWT_SECRET: ${JWT_SECRET:-change_me_dev_jwt_secret}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123456}
+      MERCHANT_PASSWORD: ${MERCHANT_PASSWORD:-merchant123456}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+      UPLOAD_PATH: ${UPLOAD_PATH:-/app/upload/}
+      UPLOAD_URL_PREFIX: ${UPLOAD_URL_PREFIX:-http://localhost:8080/upload/}
+    networks:
+      - sky-network
+
+  user-h5:
+    build: ./frontend/user-h5
+    container_name: sky-user-h5
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    networks:
+      - sky-network
+
+  merchant:
+    build: ./frontend/merchant
+    container_name: sky-merchant
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+    networks:
+      - sky-network
+
+  admin:
+    build: ./frontend/admin
+    container_name: sky-admin
+    depends_on:
+      - backend
+    ports:
+      - "8082:80"
+    networks:
+      - sky-network
+
+volumes:
+  mysql_data:
+  redis_data:
+  upload_data:
+
+networks:
+  sky-network:
+    driver: bridge
