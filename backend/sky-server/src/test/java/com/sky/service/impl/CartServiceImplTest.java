@@ -295,6 +295,14 @@ class CartServiceImplTest {
     }
 
     @Test
+    void deleteCartItemShouldThrowWhenCartDoesNotExist() {
+        when(cartMapper.selectById(4071L)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> cartService.deleteCartItem(1071L, 4071L));
+        verify(cartMapper, never()).deleteById(4071L);
+    }
+
+    @Test
     void deleteCartItemShouldRemoveCartWhenOwned() {
         Cart cart = new Cart();
         cart.setId(408L);
@@ -325,6 +333,14 @@ class CartServiceImplTest {
 
         Assertions.assertThrows(BaseException.class, () -> cartService.updateSelected(110L, 409L, 0));
         verify(cartMapper, never()).updateSelected(409L, 0);
+    }
+
+    @Test
+    void updateSelectedShouldThrowWhenCartDoesNotExist() {
+        when(cartMapper.selectById(4091L)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> cartService.updateSelected(1101L, 4091L, 0));
+        verify(cartMapper, never()).updateSelected(4091L, 0);
     }
 
     @Test

@@ -73,25 +73,30 @@
 - Current local baseline after latest service uplift:
   - `LINE`: `89.90%`
   - `BRANCH`: `73.63%`
-  - targeted controller classes with per-class `LINE >= 87%`, `BRANCH = 100%`:
+  - targeted controller classes with per-class `LINE = 100%`, `BRANCH = 100%`:
     - `UserController`: `100.00%`
     - `AdminAuthController`: `100.00%`
     - `AdminCategoryController`: `100.00%`
+    - `AdminMerchantController`: `100.00%`
     - `AdminOrderController`: `100.00%`
-    - `AdminProductController`: `90.00%`
-    - `AddressController`: `93.33%`
-    - `CartController`: `94.74%`
-    - `CouponController`: `87.50%`
+    - `AdminProductController`: `100.00%`
+    - `AddressController`: `100.00%`
+    - `CartController`: `100.00%`
+    - `CouponController`: `100.00%`
     - `CommonController`: `100.00%`
     - `MerchantAuthController`: `100.00%`
+    - `MerchantCategoryController`: `100.00%`
     - `MerchantOrderController`: `100.00%`
-    - `OrderController`: `94.12%`
+    - `MerchantProductController`: `100.00%`
+    - `OrderController`: `100.00%`
     - `PaymentController`: `100.00%`
     - `ReviewController`: `100.00%`
     - `UserCategoryController`: `100.00%`
     - `UserCenterController`: `100.00%`
     - `UserProductController`: `100.00%`
-    - current targeted controller branch baseline: `100.00%` where branch counters exist
+    - current line floor: targeted controller set is at `100.00%`
+    - targeted controller `BRANCH = 100%` rule remains enabled and the latest `verify` still passes under it
+    - targeted controller scope now covers all current backend controller classes
   - dedicated controller gate:
     - `CommonController`: `LINE = 100.00%`, `BRANCH = 100.00%`
   - targeted runtime-boundary classes with per-class `LINE = 100%`, `BRANCH = 100%`:
@@ -113,7 +118,7 @@
   - frontend `request.ts` interceptors normalize `4xx/5xx` payload messages into rejected `Error(message)`
   - frontend page-level request catches use shared `showRequestError` helpers, so duplicate toasts are deduped across interceptor and view layers
   - `MockMvc` coverage now also locks merchant/user missing-parameter and type-mismatch cases for `page`, `merchantId`, `categoryId`, `selected`, `addressId`, and `orderId`
-- Latest local backend verify after the admin-merchant/runtime follow-up: `327/327`
+- Latest local backend verify after the full controller-scope closure: `341/341`
 - Latest browser-level endpoint verification:
   - merchant dashboard: `GET /merchant/order/stats` -> `200`
   - merchant products: `GET /merchant/product/list?page=1&pageSize=5` -> `200`

@@ -26,6 +26,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,13 +42,14 @@ class MerchantCategoryControllerTest {
     private final CategoryService categoryService = Mockito.mock(CategoryService.class);
     private final CategoryMapper categoryMapper = Mockito.mock(CategoryMapper.class);
 
+    private MerchantCategoryController controller;
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
     private LocalValidatorFactoryBean validator;
 
     @BeforeEach
     void setUp() {
-        MerchantCategoryController controller = new MerchantCategoryController();
+        controller = new MerchantCategoryController();
         ReflectionTestUtils.setField(controller, "categoryService", categoryService);
         ReflectionTestUtils.setField(controller, "categoryMapper", categoryMapper);
 
@@ -86,6 +88,18 @@ class MerchantCategoryControllerTest {
     }
 
     @Test
+    void getByIdShouldReturnOwnedCategory() throws Exception {
+        BaseContext.setCurrentId(92L);
+        when(categoryService.getCategoryById(9200L)).thenReturn(Result.success(categoryVo(9200L, 92L, "Owned")));
+
+        mockMvc.perform(get("/merchant/category/9200"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.id").value(9200))
+                .andExpect(jsonPath("$.data.name").value("Owned"));
+    }
+
+    @Test
     void getByIdShouldRejectCrossMerchantAccess() throws Exception {
         BaseContext.setCurrentId(92L);
         when(categoryService.getCategoryById(9201L)).thenReturn(Result.success(categoryVo(9201L, 99L, "Other")));
@@ -94,6 +108,31 @@ class MerchantCategoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value(MessageConstant.CATEGORY_NOT_FOUND));
+    }
+
+    @Test
+    void requireOwnedCategoryShouldRejectNullResultPayloads() {
+        when(categoryService.getCategoryById(9701L)).thenReturn(null);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedCategory", 97L, 9701L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
+
+        when(categoryService.getCategoryById(9702L)).thenReturn(Result.success(null));
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedCategory", 97L, 9702L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
+
+        CategoryVO noMerchant = categoryVo(9703L, 97L, "No Merchant");
+        noMerchant.setMerchantId(null);
+        when(categoryService.getCategoryById(9703L)).thenReturn(Result.success(noMerchant));
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedCategory", 97L, 9703L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
+    }
+
+    @Test
+    void requireOwnedCategoryShouldRejectNonSuccessCode() {
+        when(categoryService.getCategoryById(9704L)).thenReturn(Result.error("query failed"));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedCategory", 97L, 9704L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
     }
 
     @Test

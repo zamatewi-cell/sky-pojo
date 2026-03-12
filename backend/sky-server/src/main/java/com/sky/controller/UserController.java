@@ -1,7 +1,10 @@
 package com.sky.controller;
 
+import com.sky.constant.MessageConstant;
 import com.sky.dto.UserLoginDTO;
 import com.sky.dto.UserRegisterDTO;
+import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.result.Result;
 import com.sky.service.UserService;
 import com.sky.vo.UserLoginVO;
@@ -10,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -30,9 +34,15 @@ public class UserController {
     @PostMapping("/register")
     @Operation(summary = "用户注册")
     public Result<UserLoginVO> register(@RequestBody UserRegisterDTO userRegisterDTO) {
-        log.info("用户注册：{}", userRegisterDTO);
-        UserLoginVO userLoginVO = userService.register(userRegisterDTO);
-        return Result.success(userLoginVO);
+        log.info("用户注册, username={}", userRegisterDTO == null ? null : userRegisterDTO.getUsername());
+        try {
+            UserLoginVO userLoginVO = userService.register(userRegisterDTO);
+            return Result.success(userLoginVO);
+        } catch (RateLimitException ex) {
+            throw ex;
+        } catch (DataIntegrityViolationException | BaseException ex) {
+            return Result.error(MessageConstant.REGISTER_FAILED);
+        }
     }
 
     /**
@@ -41,9 +51,15 @@ public class UserController {
     @PostMapping("/login")
     @Operation(summary = "用户登录")
     public Result<UserLoginVO> login(@RequestBody UserLoginDTO userLoginDTO) {
-        log.info("用户登录：{}", userLoginDTO);
-        UserLoginVO userLoginVO = userService.login(userLoginDTO);
-        return Result.success(userLoginVO);
+        log.info("用户登录, username={}", userLoginDTO == null ? null : userLoginDTO.getUsername());
+        try {
+            UserLoginVO userLoginVO = userService.login(userLoginDTO);
+            return Result.success(userLoginVO);
+        } catch (RateLimitException ex) {
+            throw ex;
+        } catch (BaseException ex) {
+            return Result.error(MessageConstant.LOGIN_FAILED);
+        }
     }
 
     /**

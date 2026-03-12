@@ -2,6 +2,7 @@ package com.sky.service.impl;
 
 import com.sky.constant.OrderConstant;
 import com.sky.dto.OrderSubmitDTO;
+import com.sky.entity.Merchant;
 import com.sky.entity.OrderDetail;
 import com.sky.entity.Orders;
 import com.sky.entity.Product;
@@ -174,6 +175,7 @@ class OrderServiceImplSubmitGuardTest {
         when(cartMapper.selectSelectedCartByUserId(userId)).thenReturn(List.of(cartVO));
         when(userAddressMapper.selectByIdAndUserId(dto.getAddressId(), userId)).thenReturn(address(dto.getAddressId()));
         when(productMapper.selectById(productId)).thenReturn(product(productId, 1, 10));
+        when(merchantMapper.selectById(merchantId)).thenReturn(merchant(merchantId, BigDecimal.ZERO));
         when(orderMapper.insert(any(Orders.class))).thenAnswer(invocation -> {
             Orders order = invocation.getArgument(0);
             order.setId(8001L);
@@ -249,6 +251,7 @@ class OrderServiceImplSubmitGuardTest {
         when(cartMapper.selectSelectedCartByUserId(userId)).thenReturn(List.of(cartVO(merchantId, productId, "Coupon Product", 1)));
         when(userAddressMapper.selectByIdAndUserId(dto.getAddressId(), userId)).thenReturn(address(dto.getAddressId()));
         when(productMapper.selectById(productId)).thenReturn(product(productId, 1, 10));
+        when(merchantMapper.selectById(merchantId)).thenReturn(merchant(merchantId, dto.getDeliveryFee()));
 
         UserCoupon userCoupon = new UserCoupon();
         userCoupon.setId(couponId);
@@ -297,6 +300,14 @@ class OrderServiceImplSubmitGuardTest {
         address.setLongitude(new BigDecimal("121.50"));
         address.setLatitude(new BigDecimal("31.23"));
         return address;
+    }
+
+    private Merchant merchant(Long merchantId, BigDecimal deliveryFee) {
+        Merchant merchant = new Merchant();
+        merchant.setId(merchantId);
+        merchant.setDeliveryFee(deliveryFee);
+        merchant.setIsDeleted(0);
+        return merchant;
     }
 
     private Product product(Long productId, Integer status, Integer stock) {

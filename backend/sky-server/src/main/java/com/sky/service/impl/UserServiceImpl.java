@@ -12,8 +12,10 @@ import com.sky.entity.User;
 import com.sky.exception.BaseException;
 import com.sky.mapper.UserMapper;
 import com.sky.result.Result;
+import com.sky.security.AuthFailureTracker;
 import com.sky.service.UserService;
 import com.sky.utils.JwtUtil;
+import com.sky.utils.PasswordUtil;
 import com.sky.vo.UserLoginVO;
 import com.sky.vo.UserVO;
 import lombok.extern.slf4j.Slf4j;
@@ -21,11 +23,9 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -37,8 +37,14 @@ import java.util.UUID;
 @Slf4j
 public class UserServiceImpl implements UserService {
 
+    private static final int MAX_AVATAR_SIZE = 2 * 1024 * 1024;
+    private static final int MAX_BASE64_PAYLOAD_LENGTH = ((MAX_AVATAR_SIZE + 2) / 3) * 4;
+
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired(required = false)
+    private AuthFailureTracker authFailureTracker;
 
     @Value("${sky.upload.path}")
     private String uploadPath;
@@ -59,12 +65,12 @@ public class UserServiceImpl implements UserService {
         queryWrapper.eq(User::getPhone, userRegisterDTO.getPhone());
         existUser = userMapper.selectOne(queryWrapper);
         if (existUser != null) {
-            throw new BaseException("手机号已被注册");
+            throw new BaseException("手机号已存在");
         }
 
         User user = new User();
         BeanUtils.copyProperties(userRegisterDTO, user);
-        user.setPassword(DigestUtils.md5DigestAsHex(user.getPassword().getBytes(StandardCharsets.UTF_8)));
+        user.setPassword(PasswordUtil.hashPassword(user.getPassword()));
         user.setLevel(StatusConstant.USER_LEVEL_NORMAL);
         user.setPoints(0);
         user.setStatus(StatusConstant.ENABLE);
@@ -72,7 +78,7 @@ public class UserServiceImpl implements UserService {
         user.setUpdateTime(LocalDateTime.now());
         userMapper.insert(user);
 
-        String token = JwtUtil.createToken(user.getId(), user.getUsername());
+        String token = JwtUtil.createToken(user.getId(), user.getUsername(), "user");
         return UserLoginVO.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -87,6 +93,9 @@ public class UserServiceImpl implements UserService {
     public UserLoginVO login(UserLoginDTO userLoginDTO) {
         String username = userLoginDTO.getUsername();
         String password = userLoginDTO.getPassword();
+        String authIdentifier = username == null ? "" : username.trim();
+
+        assertAuthNotLocked("user", authIdentifier);
 
         LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(User::getUsername, username)
@@ -95,11 +104,12 @@ public class UserServiceImpl implements UserService {
         User user = userMapper.selectOne(queryWrapper);
 
         if (user == null) {
+            recordAuthFailure("user", authIdentifier);
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
 
-        String encodedPassword = DigestUtils.md5DigestAsHex(password.getBytes(StandardCharsets.UTF_8));
-        if (!encodedPassword.equals(user.getPassword())) {
+        if (!PasswordUtil.matches(password, user.getPassword())) {
+            recordAuthFailure("user", authIdentifier);
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
@@ -107,10 +117,17 @@ public class UserServiceImpl implements UserService {
             throw new BaseException(MessageConstant.ACCOUNT_LOCKED);
         }
 
-        user.setLastLoginTime(LocalDateTime.now());
+        recordAuthSuccess("user", authIdentifier);
+
+        LocalDateTime now = LocalDateTime.now();
+        user.setLastLoginTime(now);
+        if (PasswordUtil.needsUpgrade(user.getPassword())) {
+            user.setPassword(PasswordUtil.hashPassword(password));
+            user.setUpdateTime(now);
+        }
         userMapper.updateById(user);
 
-        String token = JwtUtil.createToken(user.getId(), user.getUsername());
+        String token = JwtUtil.createToken(user.getId(), user.getUsername(), "user");
         return UserLoginVO.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -198,12 +215,11 @@ public class UserServiceImpl implements UserService {
             return Result.error("两次输入的新密码不一致");
         }
 
-        String oldPassword = DigestUtils.md5DigestAsHex(passwordChangeDTO.getOldPassword().getBytes(StandardCharsets.UTF_8));
-        if (!oldPassword.equals(user.getPassword())) {
+        if (!PasswordUtil.matches(passwordChangeDTO.getOldPassword(), user.getPassword())) {
             return Result.error("原密码错误");
         }
 
-        user.setPassword(DigestUtils.md5DigestAsHex(passwordChangeDTO.getNewPassword().getBytes(StandardCharsets.UTF_8)));
+        user.setPassword(PasswordUtil.hashPassword(passwordChangeDTO.getNewPassword()));
         user.setUpdateTime(LocalDateTime.now());
         userMapper.updateById(user);
         return Result.success();
@@ -221,14 +237,12 @@ public class UserServiceImpl implements UserService {
 
         try {
             ParsedAvatar parsedAvatar = parseAvatar(base64Image.trim());
-            if (parsedAvatar.getContent().length > 2 * 1024 * 1024) {
+            if (parsedAvatar.getContent().length > MAX_AVATAR_SIZE) {
                 return Result.error("头像大小不能超过2MB");
             }
 
-            Path uploadDir = Paths.get(uploadPath);
-            if (!Files.exists(uploadDir)) {
-                Files.createDirectories(uploadDir);
-            }
+            Path uploadDir = Paths.get(uploadPath).toAbsolutePath().normalize();
+            Files.createDirectories(uploadDir);
 
             String filename = "avatar_" + userId + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12)
                     + "." + parsedAvatar.getExtension();
@@ -249,21 +263,22 @@ public class UserServiceImpl implements UserService {
     }
 
     private ParsedAvatar parseAvatar(String input) {
-        String extension = "jpg";
-        String payload = input;
+        if (!input.startsWith("data:")) {
+            throw new IllegalArgumentException("头像图片格式错误，请上传合法的 Data URL");
+        }
 
-        if (input.startsWith("data:")) {
-            int commaIndex = input.indexOf(',');
-            if (commaIndex <= 0) {
+        int commaIndex = input.indexOf(',');
+        if (commaIndex <= 0) {
                 throw new IllegalArgumentException("头像数据格式错误");
             }
-            String meta = input.substring(5, commaIndex);
-            payload = input.substring(commaIndex + 1);
+        String meta = input.substring(5, commaIndex);
+        String payload = input.substring(commaIndex + 1).trim();
 
-            if (!meta.contains(";base64")) {
-                throw new IllegalArgumentException("头像仅支持base64格式");
+        if (!meta.contains(";base64")) {
+                throw new IllegalArgumentException("头像数据必须为base64格式");
             }
-            if (meta.startsWith("image/jpeg") || meta.startsWith("image/jpg")) {
+        String extension;
+        if (meta.startsWith("image/jpeg") || meta.startsWith("image/jpg")) {
                 extension = "jpg";
             } else if (meta.startsWith("image/png")) {
                 extension = "png";
@@ -272,15 +287,88 @@ public class UserServiceImpl implements UserService {
             } else if (meta.startsWith("image/gif")) {
                 extension = "gif";
             } else {
-                throw new IllegalArgumentException("头像格式仅支持 jpg/png/webp/gif");
+                throw new IllegalArgumentException("头像格式仅支持jpg/png/webp/gif");
             }
+
+        if (!StringUtils.hasText(payload)) {
+            throw new IllegalArgumentException("头像数据不能为空");
+        }
+        if (payload.length() > MAX_BASE64_PAYLOAD_LENGTH) {
+            throw new IllegalArgumentException("头像大小不能超过2MB");
         }
 
-        byte[] decoded = Base64.getDecoder().decode(payload);
+        byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(payload);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("头像图片必须是有效的 base64 编码");
+        }
         if (decoded.length == 0) {
             throw new IllegalArgumentException("头像数据不能为空");
         }
+        if (!matchesImageSignature(decoded, extension)) {
+            throw new IllegalArgumentException("头像图片内容与声明格式不匹配");
+        }
         return new ParsedAvatar(decoded, extension);
+    }
+
+    private boolean matchesImageSignature(byte[] content, String extension) {
+        return switch (extension) {
+            case "jpg" -> content.length >= 3
+                    && (content[0] & 0xFF) == 0xFF
+                    && (content[1] & 0xFF) == 0xD8
+                    && (content[2] & 0xFF) == 0xFF;
+            case "png" -> startsWith(content, new int[]{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+            case "gif" -> startsWithAscii(content, "GIF87a") || startsWithAscii(content, "GIF89a");
+            case "webp" -> startsWithAscii(content, "RIFF") && containsAsciiAt(content, 8, "WEBP");
+            default -> false;
+        };
+    }
+
+    private boolean startsWith(byte[] content, int[] signature) {
+        if (content.length < signature.length) {
+            return false;
+        }
+        for (int i = 0; i < signature.length; i++) {
+            if ((content[i] & 0xFF) != signature[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean startsWithAscii(byte[] content, String signature) {
+        return containsAsciiAt(content, 0, signature);
+    }
+
+    private boolean containsAsciiAt(byte[] content, int offset, String signature) {
+        if (content.length < offset + signature.length()) {
+            return false;
+        }
+        for (int i = 0; i < signature.length(); i++) {
+            if ((content[offset + i] & 0xFF) != signature.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void assertAuthNotLocked(String scope, String identifier) {
+        if (authFailureTracker != null) {
+            authFailureTracker.assertNotLocked(scope, identifier);
+        }
+    }
+
+    private void recordAuthFailure(String scope, String identifier) {
+        if (authFailureTracker != null) {
+            authFailureTracker.recordFailure(scope, identifier);
+        }
+    }
+
+    private void recordAuthSuccess(String scope, String identifier) {
+        if (authFailureTracker != null) {
+            authFailureTracker.recordSuccess(scope, identifier);
+        }
     }
 
     private String buildAvatarUrl(String filename) {

@@ -103,7 +103,8 @@ class AdminOrderControllerTest {
         when(orderMapper.selectList(any())).thenReturn(List.of(
                 todayOrder(new BigDecimal("20.00"), 1),
                 todayOrder(new BigDecimal("30.00"), 4),
-                todayOrder(new BigDecimal("40.00"), 2)
+                todayOrder(new BigDecimal("40.00"), 2),
+                todayOrder(new BigDecimal("15.00"), 3)
         ));
         when(userMapper.selectCount(any())).thenReturn(12L);
         when(merchantMapper.selectCount(any())).thenReturn(4L);
@@ -113,8 +114,8 @@ class AdminOrderControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.userCount").value(12))
                 .andExpect(jsonPath("$.data.merchantCount").value(4))
-                .andExpect(jsonPath("$.data.todayOrderCount").value(3))
-                .andExpect(jsonPath("$.data.todaySales").value(60));
+                .andExpect(jsonPath("$.data.todayOrderCount").value(4))
+                .andExpect(jsonPath("$.data.todaySales").value(75));
     }
 
     @Test

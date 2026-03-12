@@ -221,22 +221,27 @@ npm run e2e:integration:strict
   - `UserController`: `100.00%`
   - `AdminAuthController`: `100.00%`
   - `AdminCategoryController`: `100.00%`
+  - `AdminMerchantController`: `100.00%`
   - `AdminOrderController`: `100.00%`
-  - `AdminProductController`: `90.00%`
-  - `AddressController`: `93.33%`
-  - `CartController`: `94.74%`
-  - `CouponController`: `87.50%`
+  - `AdminProductController`: `100.00%`
+  - `AddressController`: `100.00%`
+  - `CartController`: `100.00%`
+  - `CouponController`: `100.00%`
   - `CommonController`: `100.00%`
   - `MerchantAuthController`: `100.00%`
+  - `MerchantCategoryController`: `100.00%`
   - `MerchantOrderController`: `100.00%`
-  - `OrderController`: `94.12%`
+  - `MerchantProductController`: `100.00%`
+  - `OrderController`: `100.00%`
   - `PaymentController`: `100.00%`
   - `ReviewController`: `100.00%`
   - `UserCategoryController`: `100.00%`
   - `UserCenterController`: `100.00%`
   - `UserProductController`: `100.00%`
-  - branch baseline: current targeted controller set is at `100.00%` branch where branch counters exist
-  - enforced minimum: targeted controller per-class `LINE >= 87%`, `BRANCH = 100%`
+  - targeted controller `BRANCH = 100%` rule remains enabled and the latest `verify` still passes under it
+  - targeted controller scope now covers all current backend controller classes
+  - current line floor: targeted controller set is at `100.00%`
+  - enforced minimum: targeted controller per-class `LINE = 100%`, `BRANCH = 100%`
   - dedicated `CommonController` gate: per-class `LINE = 100%`, `BRANCH = 100%`
 - Current targeted runtime-boundary gate baseline:
   - `JwtConfiguration`: `100.00%`
@@ -247,8 +252,8 @@ npm run e2e:integration:strict
   - `WebMvcConfiguration`: `100.00%`
   - `GlobalExceptionHandler`: `100.00%`
   - `JwtTokenInterceptor`: `100.00%`
-- Latest backend verify snapshot after admin-merchant/runtime follow-up:
-  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify`: pass (`327/327`)
+- Latest backend verify snapshot after full controller-scope closure:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify`: pass (`341/341`)
   - merchant runtime endpoints validated:
     - `GET /merchant/order/stats`: `200`
     - `GET /merchant/product/list?page=1&pageSize=5`: `200`

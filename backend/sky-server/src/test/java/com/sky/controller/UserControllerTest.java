@@ -2,9 +2,11 @@ package com.sky.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.sky.constant.MessageConstant;
 import com.sky.dto.UserLoginDTO;
 import com.sky.dto.UserRegisterDTO;
 import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.handler.GlobalExceptionHandler;
 import com.sky.service.UserService;
 import com.sky.vo.UserLoginVO;
@@ -12,6 +14,7 @@ import com.sky.vo.UserVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -69,6 +72,42 @@ class UserControllerTest {
     }
 
     @Test
+    void registerShouldMaskBusinessFailureReason() throws Exception {
+        when(userService.register(any(UserRegisterDTO.class))).thenThrow(new BaseException("用户名已存在"));
+
+        mockMvc.perform(post("/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerDto())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value(MessageConstant.REGISTER_FAILED));
+    }
+
+    @Test
+    void registerShouldMaskDuplicateKeyFailureReason() throws Exception {
+        when(userService.register(any(UserRegisterDTO.class)))
+                .thenThrow(new DuplicateKeyException("Duplicate entry 'user1201' for key 'uk_username'"));
+
+        mockMvc.perform(post("/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerDto())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value(MessageConstant.REGISTER_FAILED));
+    }
+
+    @Test
+    void registerShouldPreserveRateLimitResponse() throws Exception {
+        when(userService.register(any(UserRegisterDTO.class))).thenThrow(new RateLimitException("请求过于频繁，请稍后再试"));
+
+        mockMvc.perform(post("/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerDto())))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(429));
+    }
+
+    @Test
     void loginShouldReturnWrappedLoginPayload() throws Exception {
         when(userService.login(any(UserLoginDTO.class))).thenReturn(UserLoginVO.builder()
                 .id(1202L)
@@ -83,6 +122,29 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(1202))
                 .andExpect(jsonPath("$.data.token").value("token-1202"));
+    }
+
+    @Test
+    void loginShouldMaskAuthenticationFailureReason() throws Exception {
+        when(userService.login(any(UserLoginDTO.class))).thenThrow(new BaseException("账号不存在"));
+
+        mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginDto())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value(MessageConstant.LOGIN_FAILED));
+    }
+
+    @Test
+    void loginShouldPreserveRateLimitResponse() throws Exception {
+        when(userService.login(any(UserLoginDTO.class))).thenThrow(new RateLimitException("请求过于频繁，请稍后再试"));
+
+        mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginDto())))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(429));
     }
 
     @Test

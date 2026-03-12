@@ -38,8 +38,7 @@ class UserAddressServiceImplTest {
     @Test
     void addAddressShouldPromoteFirstAddressToDefault() {
         Long userId = 101L;
-        UserAddress address = buildAddress(null, userId, 0);
-        address.setIsDefault(null);
+        UserAddress address = buildAddress(null, userId, null);
 
         when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(null);
         when(userAddressMapper.insert(any(UserAddress.class))).thenReturn(1);
@@ -60,13 +59,91 @@ class UserAddressServiceImplTest {
     }
 
     @Test
-    void updateAddressShouldPromoteFallbackWhenNoDefaultRemains() {
+    void addAddressShouldKeepExplicitNonDefaultWhenDefaultAlreadyExists() {
         Long userId = 102L;
-        UserAddress input = buildAddress(201L, userId, 0);
-        UserAddress existing = buildAddress(201L, userId, 0);
-        UserAddress fallback = buildAddress(202L, userId, 0);
+        UserAddress address = buildAddress(null, userId, 0);
 
-        when(userAddressMapper.selectByIdAndUserId(201L, userId)).thenReturn(existing);
+        when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(buildAddress(900L, userId, 1));
+        when(userAddressMapper.insert(any(UserAddress.class))).thenReturn(1);
+
+        Result<Void> result = userAddressService.addAddress(userId, address);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<UserAddress> captor = ArgumentCaptor.forClass(UserAddress.class);
+        verify(userAddressMapper).insert(captor.capture());
+        Assertions.assertEquals(0, captor.getValue().getIsDefault());
+        verify(userAddressMapper, never()).clearDefaultByUserId(userId);
+    }
+
+    @Test
+    void addAddressShouldClearExistingDefaultWhenExplicitDefaultRequested() {
+        Long userId = 103L;
+        UserAddress address = buildAddress(null, userId, 1);
+
+        when(userAddressMapper.insert(any(UserAddress.class))).thenReturn(1);
+
+        Result<Void> result = userAddressService.addAddress(userId, address);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<UserAddress> captor = ArgumentCaptor.forClass(UserAddress.class);
+        verify(userAddressMapper).insert(captor.capture());
+        Assertions.assertEquals(1, captor.getValue().getIsDefault());
+        verify(userAddressMapper).clearDefaultByUserId(userId);
+        verify(userAddressMapper, never()).selectDefaultByUserId(userId);
+    }
+
+    @Test
+    void updateAddressShouldThrowWhenIdMissing() {
+        UserAddress address = buildAddress(null, 104L, 0);
+
+        Assertions.assertThrows(BaseException.class, () -> userAddressService.updateAddress(104L, address));
+        verify(userAddressMapper, never()).selectByIdAndUserId(any(), any());
+    }
+
+    @Test
+    void updateAddressShouldThrowWhenAddressMissing() {
+        Long userId = 105L;
+        UserAddress address = buildAddress(201L, userId, 0);
+
+        when(userAddressMapper.selectByIdAndUserId(201L, userId)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> userAddressService.updateAddress(userId, address));
+        verify(userAddressMapper, never()).updateById(any(UserAddress.class));
+    }
+
+    @Test
+    void updateAddressShouldPromoteCurrentAddressAndReturnWhenDefaultAlreadyExists() {
+        Long userId = 106L;
+        UserAddress input = buildAddress(202L, userId, 1);
+        UserAddress existing = buildAddress(202L, userId, 0);
+
+        when(userAddressMapper.selectByIdAndUserId(202L, userId)).thenReturn(existing);
+        when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
+        when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(buildAddress(202L, userId, 1));
+
+        Result<Void> result = userAddressService.updateAddress(userId, input);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(userAddressMapper).clearDefaultByUserId(userId);
+        verify(userAddressMapper).selectDefaultByUserId(userId);
+        verify(userAddressMapper, never()).selectFirstByUserId(userId);
+
+        ArgumentCaptor<UserAddress> captor = ArgumentCaptor.forClass(UserAddress.class);
+        verify(userAddressMapper).updateById(captor.capture());
+        Assertions.assertEquals(202L, captor.getValue().getId());
+        Assertions.assertEquals(1, captor.getValue().getIsDefault());
+    }
+
+    @Test
+    void updateAddressShouldPromoteFallbackWhenNoDefaultRemains() {
+        Long userId = 107L;
+        UserAddress input = buildAddress(203L, userId, 0);
+        UserAddress existing = buildAddress(203L, userId, 0);
+        UserAddress fallback = buildAddress(204L, userId, 0);
+
+        when(userAddressMapper.selectByIdAndUserId(203L, userId)).thenReturn(existing);
         when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
         when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(null);
         when(userAddressMapper.selectFirstByUserId(userId)).thenReturn(fallback);
@@ -78,20 +155,61 @@ class UserAddressServiceImplTest {
         ArgumentCaptor<UserAddress> captor = ArgumentCaptor.forClass(UserAddress.class);
         verify(userAddressMapper, times(2)).updateById(captor.capture());
         List<UserAddress> updates = captor.getAllValues();
-        Assertions.assertEquals(201L, updates.get(0).getId());
+        Assertions.assertEquals(203L, updates.get(0).getId());
         Assertions.assertEquals(userId, updates.get(0).getUserId());
         Assertions.assertNotNull(updates.get(0).getUpdateTime());
-        Assertions.assertEquals(202L, updates.get(1).getId());
+        Assertions.assertEquals(204L, updates.get(1).getId());
         Assertions.assertEquals(1, updates.get(1).getIsDefault());
-        Assertions.assertNotNull(updates.get(1).getUpdateTime());
+    }
+
+    @Test
+    void updateAddressShouldReturnWhenNoDefaultAndNoFallbackExist() {
+        Long userId = 108L;
+        UserAddress input = buildAddress(205L, userId, 0);
+        UserAddress existing = buildAddress(205L, userId, 0);
+
+        when(userAddressMapper.selectByIdAndUserId(205L, userId)).thenReturn(existing);
+        when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
+        when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(null);
+        when(userAddressMapper.selectFirstByUserId(userId)).thenReturn(null);
+
+        Result<Void> result = userAddressService.updateAddress(userId, input);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(userAddressMapper).updateById(any(UserAddress.class));
+        verify(userAddressMapper).selectFirstByUserId(userId);
+    }
+
+    @Test
+    void updateAddressShouldNotClearDefaultsWhenDefaultFlagIsNull() {
+        Long userId = 109L;
+        UserAddress input = buildAddress(206L, userId, null);
+        UserAddress existing = buildAddress(206L, userId, 0);
+
+        when(userAddressMapper.selectByIdAndUserId(206L, userId)).thenReturn(existing);
+        when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
+        when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(buildAddress(207L, userId, 1));
+
+        Result<Void> result = userAddressService.updateAddress(userId, input);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(userAddressMapper, never()).clearDefaultByUserId(userId);
+    }
+
+    @Test
+    void deleteAddressShouldThrowWhenAddressMissing() {
+        when(userAddressMapper.selectByIdAndUserId(301L, 110L)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> userAddressService.deleteAddress(110L, 301L));
+        verify(userAddressMapper, never()).updateById(any(UserAddress.class));
     }
 
     @Test
     void deleteAddressShouldPromoteNextAddressWhenDeletingDefault() {
-        Long userId = 103L;
-        Long addressId = 301L;
+        Long userId = 111L;
+        Long addressId = 302L;
         UserAddress existing = buildAddress(addressId, userId, 1);
-        UserAddress nextAddress = buildAddress(302L, userId, 0);
+        UserAddress nextAddress = buildAddress(303L, userId, 0);
 
         when(userAddressMapper.selectByIdAndUserId(addressId, userId)).thenReturn(existing);
         when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
@@ -107,14 +225,99 @@ class UserAddressServiceImplTest {
         List<UserAddress> updates = captor.getAllValues();
         Assertions.assertEquals(addressId, updates.get(0).getId());
         Assertions.assertEquals(1, updates.get(0).getIsDeleted());
-        Assertions.assertEquals(302L, updates.get(1).getId());
+        Assertions.assertEquals(303L, updates.get(1).getId());
         Assertions.assertEquals(1, updates.get(1).getIsDefault());
     }
 
     @Test
+    void deleteAddressShouldClearDefaultWithoutPromotionWhenNoNextAddressExists() {
+        Long userId = 112L;
+        Long addressId = 304L;
+        UserAddress existing = buildAddress(addressId, userId, 1);
+
+        when(userAddressMapper.selectByIdAndUserId(addressId, userId)).thenReturn(existing);
+        when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
+        when(userAddressMapper.selectFirstByUserId(userId)).thenReturn(null);
+
+        Result<Void> result = userAddressService.deleteAddress(userId, addressId);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(userAddressMapper).clearDefaultByUserId(userId);
+        verify(userAddressMapper).selectFirstByUserId(userId);
+        verify(userAddressMapper).updateById(any(UserAddress.class));
+    }
+
+    @Test
+    void deleteAddressShouldNotPromoteWhenDeletingNonDefaultAddress() {
+        Long userId = 113L;
+        Long addressId = 305L;
+        UserAddress existing = buildAddress(addressId, userId, 0);
+
+        when(userAddressMapper.selectByIdAndUserId(addressId, userId)).thenReturn(existing);
+        when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
+
+        Result<Void> result = userAddressService.deleteAddress(userId, addressId);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(userAddressMapper, never()).clearDefaultByUserId(userId);
+        verify(userAddressMapper, never()).selectFirstByUserId(userId);
+        verify(userAddressMapper).updateById(any(UserAddress.class));
+    }
+
+    @Test
+    void deleteAddressShouldTreatNullDefaultFlagAsNonDefault() {
+        Long userId = 114L;
+        Long addressId = 306L;
+        UserAddress existing = buildAddress(addressId, userId, null);
+
+        when(userAddressMapper.selectByIdAndUserId(addressId, userId)).thenReturn(existing);
+        when(userAddressMapper.updateById(any(UserAddress.class))).thenReturn(1);
+
+        Result<Void> result = userAddressService.deleteAddress(userId, addressId);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(userAddressMapper, never()).clearDefaultByUserId(userId);
+        verify(userAddressMapper, never()).selectFirstByUserId(userId);
+    }
+
+    @Test
+    void listUserAddressesShouldReturnMapperData() {
+        Long userId = 115L;
+        UserAddress address = buildAddress(401L, userId, 1);
+        when(userAddressMapper.selectByUserId(userId)).thenReturn(List.of(address));
+
+        Result<List<UserAddress>> result = userAddressService.listUserAddresses(userId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals(401L, result.getData().get(0).getId());
+    }
+
+    @Test
+    void getDefaultAddressShouldReturnMapperData() {
+        Long userId = 116L;
+        UserAddress address = buildAddress(402L, userId, 1);
+        when(userAddressMapper.selectDefaultByUserId(userId)).thenReturn(address);
+
+        Result<UserAddress> result = userAddressService.getDefaultAddress(userId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertEquals(402L, result.getData().getId());
+    }
+
+    @Test
+    void setDefaultAddressShouldThrowWhenAddressMissing() {
+        when(userAddressMapper.selectByIdAndUserId(403L, 117L)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> userAddressService.setDefaultAddress(117L, 403L));
+        verify(userAddressMapper, never()).clearDefaultByUserId(117L);
+    }
+
+    @Test
     void setDefaultAddressShouldClearOthersAndPersistDefaultFlag() {
-        Long userId = 104L;
-        Long addressId = 401L;
+        Long userId = 118L;
+        Long addressId = 404L;
         UserAddress existing = buildAddress(addressId, userId, 0);
 
         when(userAddressMapper.selectByIdAndUserId(addressId, userId)).thenReturn(existing);
@@ -135,23 +338,21 @@ class UserAddressServiceImplTest {
 
     @Test
     void getAddressDetailShouldThrowWhenAddressIsMissing() {
-        when(userAddressMapper.selectByIdAndUserId(501L, 105L)).thenReturn(null);
+        when(userAddressMapper.selectByIdAndUserId(405L, 119L)).thenReturn(null);
 
-        Assertions.assertThrows(BaseException.class, () -> userAddressService.getAddressDetail(105L, 501L));
+        Assertions.assertThrows(BaseException.class, () -> userAddressService.getAddressDetail(119L, 405L));
     }
 
     @Test
-    void listUserAddressesShouldReturnMapperData() {
-        Long userId = 106L;
-        UserAddress address = buildAddress(601L, userId, 1);
-        when(userAddressMapper.selectByUserId(userId)).thenReturn(List.of(address));
+    void getAddressDetailShouldReturnAddressWhenFound() {
+        Long userId = 120L;
+        UserAddress address = buildAddress(406L, userId, 1);
+        when(userAddressMapper.selectByIdAndUserId(406L, userId)).thenReturn(address);
 
-        Result<List<UserAddress>> result = userAddressService.listUserAddresses(userId);
+        Result<UserAddress> result = userAddressService.getAddressDetail(userId, 406L);
 
         Assertions.assertEquals(200, result.getCode());
-        Assertions.assertNotNull(result.getData());
-        Assertions.assertEquals(1, result.getData().size());
-        Assertions.assertEquals(601L, result.getData().get(0).getId());
+        Assertions.assertEquals(406L, result.getData().getId());
     }
 
     private UserAddress buildAddress(Long id, Long userId, Integer isDefault) {

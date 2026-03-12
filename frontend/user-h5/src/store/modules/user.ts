@@ -13,12 +13,25 @@ interface UserLoginResult {
   level: number
 }
 
+const TOKEN_KEY = 'token'
+
+const isValidToken = (value: string | null): value is string =>
+  Boolean(value && value !== 'undefined' && value !== 'null')
+
 const getInitialToken = (): string => {
-  const rawToken = localStorage.getItem('token')
-  if (!rawToken || rawToken === 'undefined' || rawToken === 'null') {
-    return ''
+  const sessionToken = sessionStorage.getItem(TOKEN_KEY)
+  if (isValidToken(sessionToken)) {
+    return sessionToken
   }
-  return rawToken
+
+  const legacyToken = localStorage.getItem(TOKEN_KEY)
+  if (isValidToken(legacyToken)) {
+    sessionStorage.setItem(TOKEN_KEY, legacyToken)
+    localStorage.removeItem(TOKEN_KEY)
+    return legacyToken
+  }
+
+  return ''
 }
 
 const extractApiData = <T>(payload: any): T => {
@@ -52,20 +65,22 @@ export const useUserStore = defineStore('user', () => {
   const userLevel = computed(() => userInfo.value?.level || 1)
 
   const setToken = (newToken: string) => {
-    if (!newToken || newToken === 'undefined' || newToken === 'null') {
+    if (!isValidToken(newToken)) {
       clearToken()
       return
     }
 
     token.value = newToken
-    localStorage.setItem('token', newToken)
+    sessionStorage.setItem(TOKEN_KEY, newToken)
+    localStorage.removeItem(TOKEN_KEY)
   }
 
   const clearToken = () => {
     const addressStore = useAddressStore()
     token.value = ''
     userInfo.value = null
-    localStorage.removeItem('token')
+    sessionStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(TOKEN_KEY)
     addressStore.clearAddressCache()
   }
 

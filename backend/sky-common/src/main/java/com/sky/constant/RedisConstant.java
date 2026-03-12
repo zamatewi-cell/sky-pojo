@@ -41,4 +41,7 @@ public class RedisConstant {
     // Token缓存
     public static final String TOKEN_CACHE_KEY = CACHE_PREFIX + "token:";
     public static final Long TOKEN_CACHE_TTL = 1440L; // 24小时
+    // 认证失败与锁定
+    public static final String AUTH_FAILURE_CACHE_KEY = CACHE_PREFIX + "auth:failure:";
+    public static final String AUTH_LOCK_CACHE_KEY = CACHE_PREFIX + "auth:lock:";
 }

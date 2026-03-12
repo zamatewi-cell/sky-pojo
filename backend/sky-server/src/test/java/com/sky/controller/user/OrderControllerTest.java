@@ -163,11 +163,23 @@ class OrderControllerTest {
     }
 
     @Test
-    void completeShouldMapBusinessException() throws Exception {
+    void completeShouldDelegate() throws Exception {
         BaseContext.setCurrentId(307L);
-        when(orderService.completeOrder(307L, 9007L)).thenThrow(new BaseException("cannot complete"));
+        when(orderService.completeOrder(307L, 9007L)).thenReturn(Result.success());
 
         mockMvc.perform(put("/user/order/complete/9007"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(orderService).completeOrder(307L, 9007L);
+    }
+
+    @Test
+    void completeShouldMapBusinessException() throws Exception {
+        BaseContext.setCurrentId(310L);
+        when(orderService.completeOrder(310L, 9010L)).thenThrow(new BaseException("cannot complete"));
+
+        mockMvc.perform(put("/user/order/complete/9010"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("cannot complete"));

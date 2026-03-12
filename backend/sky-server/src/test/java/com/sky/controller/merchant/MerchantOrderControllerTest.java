@@ -88,16 +88,17 @@ class MerchantOrderControllerTest {
         when(orderMapper.selectList(any())).thenReturn(Arrays.asList(
                 todayOrder(1001L, 7001L, new BigDecimal("20.00"), 1),
                 todayOrder(1001L, 7001L, new BigDecimal("30.00"), 4),
-                todayOrder(1001L, 7002L, new BigDecimal("15.00"), 3)
+                todayOrder(1001L, 7002L, new BigDecimal("15.00"), 3),
+                todayOrder(1001L, 7003L, new BigDecimal("18.00"), 2)
         ));
         when(productMapper.selectCount(any())).thenReturn(6L);
 
         mockMvc.perform(get("/merchant/order/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.todayOrderCount").value(3))
-                .andExpect(jsonPath("$.data.todaySales").value(35))
-                .andExpect(jsonPath("$.data.todayUserCount").value(2))
+                .andExpect(jsonPath("$.data.todayOrderCount").value(4))
+                .andExpect(jsonPath("$.data.todaySales").value(53))
+                .andExpect(jsonPath("$.data.todayUserCount").value(3))
                 .andExpect(jsonPath("$.data.productCount").value(6));
     }
 

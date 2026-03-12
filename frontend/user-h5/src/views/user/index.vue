@@ -162,7 +162,9 @@ const handleLogout = async () => {
     await ElMessageBox.confirm('确定退出当前账号吗？', '提示', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
-      type: 'warning'
+      type: 'warning',
+      center: true,
+      customClass: 'mobile-confirm-dialog'
     })
     userStore.logout()
     ElMessage.success('已退出登录')

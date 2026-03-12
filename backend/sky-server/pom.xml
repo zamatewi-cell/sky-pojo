@@ -133,6 +133,7 @@
                                      <includes>
                                          <include>com/sky/controller/admin/AdminCategoryController</include>
                                          <include>com/sky/controller/admin/AdminAuthController</include>
+                                         <include>com/sky/controller/admin/AdminMerchantController</include>
                                          <include>com/sky/controller/admin/AdminOrderController</include>
                                          <include>com/sky/controller/admin/AdminProductController</include>
                                          <include>com/sky/controller/UserController</include>
@@ -144,16 +145,18 @@
                                         <include>com/sky/controller/user/ReviewController</include>
                                         <include>com/sky/controller/user/UserCategoryController</include>
                                         <include>com/sky/controller/user/UserCenterController</include>
-                                        <include>com/sky/controller/user/UserProductController</include>
-                                        <include>com/sky/controller/common/CommonController</include>
-                                        <include>com/sky/controller/merchant/MerchantAuthController</include>
-                                        <include>com/sky/controller/merchant/MerchantOrderController</include>
-                                    </includes>
+                                         <include>com/sky/controller/user/UserProductController</include>
+                                         <include>com/sky/controller/common/CommonController</include>
+                                         <include>com/sky/controller/merchant/MerchantAuthController</include>
+                                         <include>com/sky/controller/merchant/MerchantCategoryController</include>
+                                         <include>com/sky/controller/merchant/MerchantOrderController</include>
+                                         <include>com/sky/controller/merchant/MerchantProductController</include>
+                                     </includes>
                                     <limits>
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.85</minimum>
+                                            <minimum>1.00</minimum>
                                         </limit>
                                         <limit>
                                             <counter>BRANCH</counter>

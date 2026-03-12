@@ -7,8 +7,10 @@ import com.sky.dto.UserLoginDTO;
 import com.sky.entity.Merchant;
 import com.sky.exception.BaseException;
 import com.sky.mapper.MerchantMapper;
+import com.sky.security.AuthFailureTracker;
 import com.sky.service.BackofficeAuthService;
 import com.sky.utils.JwtUtil;
+import com.sky.utils.PasswordUtil;
 import com.sky.vo.UserLoginVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,13 +21,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 商家端/管理端鉴权实现
+ * Backoffice authentication service.
  */
 @Service
 public class BackofficeAuthServiceImpl implements BackofficeAuthService {
 
     @Autowired
     private MerchantMapper merchantMapper;
+
+    @Autowired(required = false)
+    private AuthFailureTracker authFailureTracker;
 
     @Value("${sky.auth.admin-username:admin}")
     private String adminUsername;
@@ -38,14 +43,20 @@ public class BackofficeAuthServiceImpl implements BackofficeAuthService {
 
     @Override
     public UserLoginVO adminLogin(UserLoginDTO userLoginDTO) {
+        String authIdentifier = userLoginDTO.getUsername() == null ? "" : userLoginDTO.getUsername().trim();
+        assertAuthNotLocked("admin", authIdentifier);
+
         boolean usernameMatched = adminUsername.equals(userLoginDTO.getUsername());
-        boolean passwordMatched = adminPassword.equals(userLoginDTO.getPassword());
+        boolean passwordMatched = matchesConfiguredPassword(userLoginDTO.getPassword(), adminPassword);
 
         if (!usernameMatched || !passwordMatched) {
+            recordAuthFailure("admin", authIdentifier);
             throw new BaseException(MessageConstant.LOGIN_FAILED);
         }
 
-        String token = JwtUtil.createToken(0L, adminUsername);
+        recordAuthSuccess("admin", authIdentifier);
+
+        String token = JwtUtil.createToken(0L, adminUsername, "admin");
         return UserLoginVO.builder()
                 .id(0L)
                 .username(adminUsername)
@@ -67,8 +78,12 @@ public class BackofficeAuthServiceImpl implements BackofficeAuthService {
 
     @Override
     public UserLoginVO merchantLogin(UserLoginDTO userLoginDTO) {
+        String authIdentifier = userLoginDTO.getUsername() == null ? "" : userLoginDTO.getUsername().trim();
+        assertAuthNotLocked("merchant", authIdentifier);
+
         Merchant merchant = findMerchantByAccount(userLoginDTO.getUsername());
         if (merchant == null) {
+            recordAuthFailure("merchant", authIdentifier);
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
 
@@ -76,11 +91,14 @@ public class BackofficeAuthServiceImpl implements BackofficeAuthService {
             throw new BaseException(MessageConstant.ACCOUNT_LOCKED);
         }
 
-        if (!merchantPassword.equals(userLoginDTO.getPassword())) {
+        if (!matchesConfiguredPassword(userLoginDTO.getPassword(), merchantPassword)) {
+            recordAuthFailure("merchant", authIdentifier);
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
-        String token = JwtUtil.createToken(merchant.getId(), "merchant:" + merchant.getId());
+        recordAuthSuccess("merchant", authIdentifier);
+
+        String token = JwtUtil.createToken(merchant.getId(), "merchant:" + merchant.getId(), "merchant");
         return UserLoginVO.builder()
                 .id(merchant.getId())
                 .username(merchant.getName())
@@ -178,6 +196,29 @@ public class BackofficeAuthServiceImpl implements BackofficeAuthService {
             return Long.parseLong(value);
         } catch (NumberFormatException ignored) {
             return null;
+        }
+    }
+
+    private boolean matchesConfiguredPassword(String rawPassword, String configuredPassword) {
+        return StringUtils.hasText(configuredPassword)
+                && (configuredPassword.equals(rawPassword) || PasswordUtil.matches(rawPassword, configuredPassword));
+    }
+
+    private void assertAuthNotLocked(String scope, String identifier) {
+        if (authFailureTracker != null) {
+            authFailureTracker.assertNotLocked(scope, identifier);
+        }
+    }
+
+    private void recordAuthFailure(String scope, String identifier) {
+        if (authFailureTracker != null) {
+            authFailureTracker.recordFailure(scope, identifier);
+        }
+    }
+
+    private void recordAuthSuccess(String scope, String identifier) {
+        if (authFailureTracker != null) {
+            authFailureTracker.recordSuccess(scope, identifier);
         }
     }
 }

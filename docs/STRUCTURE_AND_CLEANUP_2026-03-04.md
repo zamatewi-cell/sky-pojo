@@ -688,3 +688,60 @@
   - targeted controller JaCoCo line gate raised to `LINE >= 87%` while keeping `BRANCH = 100%`
 - Verification:
   - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `327/327`
+
+## 2026-03-08 Coupon controller uplift
+
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/user/CouponControllerTest.java`
+  - `backend/sky-server/pom.xml`
+  - `BUILD_GUIDE.md`
+  - `docs/CI_PIPELINE_2026-03-05.md`
+  - `docs/RISK_AND_TEST_GAP_CLOSURE_2026-03-05.md`
+  - `docs/STRUCTURE_AND_CLEANUP_2026-03-04.md`
+- Covered:
+  - added `/user/coupon/my/used` success-path `MockMvc` coverage alongside the existing business-exception path
+  - `CouponController` line coverage moved from `87.50%` to `100.00%`
+  - targeted controller JaCoCo line gate raised to `LINE >= 89%` while keeping `BRANCH = 100%`
+  - current targeted controller line floor is now `AdminProductController` at `90.00%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `328/328`
+
+## 2026-03-08 Targeted controller full-line closure
+
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/admin/AdminProductControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/user/AddressControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/user/CartControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/user/OrderControllerTest.java`
+  - `backend/sky-server/pom.xml`
+  - `BUILD_GUIDE.md`
+  - `docs/CI_PIPELINE_2026-03-05.md`
+  - `docs/RISK_AND_TEST_GAP_CLOSURE_2026-03-05.md`
+  - `docs/STRUCTURE_AND_CLEANUP_2026-03-04.md`
+- Covered:
+  - `AdminProductController`: added `/hot/{id}` success-path coverage
+  - `AddressController`: added `/user/address/{id}` success-path coverage
+  - `CartController`: added `/user/cart/clear` success-path coverage
+  - `OrderController`: added `/user/order/complete/{id}` success-path coverage
+  - targeted controller JaCoCo line gate raised to `LINE = 100%` while keeping `BRANCH = 100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `332/332`
+
+## 2026-03-08 Full controller-scope closure
+
+- Updated:
+  - `backend/sky-server/src/test/java/com/sky/controller/admin/AdminMerchantControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/merchant/MerchantCategoryControllerTest.java`
+  - `backend/sky-server/src/test/java/com/sky/controller/merchant/MerchantProductControllerTest.java`
+  - `backend/sky-server/pom.xml`
+  - `BUILD_GUIDE.md`
+  - `docs/CI_PIPELINE_2026-03-05.md`
+  - `docs/RISK_AND_TEST_GAP_CLOSURE_2026-03-05.md`
+  - `docs/STRUCTURE_AND_CLEANUP_2026-03-04.md`
+- Covered:
+  - `AdminMerchantController`: added paging clamp, deleted-merchant guard, provided-logo update, and helper null-path coverage
+  - `MerchantCategoryController`: added detail success-path coverage and ownership helper null-payload guard coverage
+  - `MerchantProductController`: added list service-error path, owned-delete success path, and ownership helper null-payload guard coverage
+  - targeted controller scope now covers all current backend controller classes while keeping the line gate at `100%`
+- Verification:
+  - `.\maven\bin\mvn.cmd -f backend/pom.xml verify` -> `341/341`

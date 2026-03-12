@@ -86,7 +86,8 @@ test.describe('User H5 cart flow @integration', () => {
     }
 
     await page.addInitScript((rawToken) => {
-      window.localStorage.setItem('token', rawToken)
+      window.sessionStorage.setItem('token', rawToken)
+      window.localStorage.removeItem('token')
     }, token)
 
     await page.goto('/menu')

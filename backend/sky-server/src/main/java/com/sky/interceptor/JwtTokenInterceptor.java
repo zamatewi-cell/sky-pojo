@@ -9,52 +9,96 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * JWT Token拦截器
+ * JWT token interceptor.
  */
 @Component
 @Slf4j
 public class JwtTokenInterceptor implements HandlerInterceptor {
 
+    private static final String AUTHORIZATION_PREFIX = "Bearer ";
+    private static final String ROLE_ADMIN = "admin";
+    private static final String ROLE_MERCHANT = "merchant";
+    private static final String ROLE_USER = "user";
+
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        // 判断当前拦截到的是Controller的方法还是其他资源
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!(handler instanceof HandlerMethod)) {
-            // 当前拦截到的不是动态方法，直接放行
             return true;
         }
 
-        // 1、从请求头中获取令牌
         String token = request.getHeader("Authorization");
-
-        // 2、校验令牌
-        if (token == null || !token.startsWith("Bearer ")) {
-            log.error("请求头中Authorization为空或格式错误");
+        if (!StringUtils.hasText(token) || !token.startsWith(AUTHORIZATION_PREFIX)) {
+            log.warn("Missing or malformed Authorization header");
             throw new BaseException(MessageConstant.USER_NOT_LOGIN);
         }
 
-        token = token.substring(7); // 去掉"Bearer "前缀
-
         try {
-            log.info("jwt校验: {}", token);
-            DecodedJWT decodedJWT = JwtUtil.verifyToken(token);
+            DecodedJWT decodedJWT = JwtUtil.verifyToken(token.substring(AUTHORIZATION_PREFIX.length()));
             Long userId = decodedJWT.getClaim("userId").asLong();
-            log.info("当前用户id：{}", userId);
+            if (userId == null) {
+                throw new BaseException(MessageConstant.USER_NOT_LOGIN);
+            }
+
+            String currentRole = resolveRole(decodedJWT);
+            String requiredRole = resolveRequiredRole(request);
+            if (requiredRole != null && !requiredRole.equals(currentRole)) {
+                log.warn("Role mismatch, path={}, currentRole={}, requiredRole={}",
+                        request.getRequestURI(), currentRole, requiredRole);
+                throw new BaseException(MessageConstant.ACCESS_DENIED);
+            }
+
             BaseContext.setCurrentId(userId);
-            // 3、通过，放行
+            log.info("JWT authorized, path={}, userId={}, role={}", request.getRequestURI(), userId, currentRole);
             return true;
+        } catch (BaseException ex) {
+            throw ex;
         } catch (Exception ex) {
-            // 4、不通过，响应401状态码
-            log.error("JWT校验失败: {}", ex.getMessage());
+            log.warn("JWT verification failed: {}", ex.getMessage());
             throw new BaseException(MessageConstant.USER_NOT_LOGIN);
         }
     }
 
     @Override
-    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
         BaseContext.removeCurrentId();
+    }
+
+    private String resolveRequiredRole(HttpServletRequest request) {
+        String path = StringUtils.hasText(request.getServletPath()) ? request.getServletPath() : request.getRequestURI();
+        if (!StringUtils.hasText(path)) {
+            return null;
+        }
+        if (path.startsWith("/admin/")) {
+            return ROLE_ADMIN;
+        }
+        if (path.startsWith("/merchant/")) {
+            return ROLE_MERCHANT;
+        }
+        if (path.startsWith("/user/")) {
+            return ROLE_USER;
+        }
+        return null;
+    }
+
+    private String resolveRole(DecodedJWT decodedJWT) {
+        String role = JwtUtil.getRole(decodedJWT);
+        if (StringUtils.hasText(role)) {
+            return role;
+        }
+
+        Long userId = decodedJWT.getClaim("userId").asLong();
+        String username = decodedJWT.getClaim("username").asString();
+        if (Long.valueOf(0L).equals(userId)) {
+            return ROLE_ADMIN;
+        }
+        if (StringUtils.hasText(username) && username.startsWith("merchant:")) {
+            return ROLE_MERCHANT;
+        }
+        return ROLE_USER;
     }
 }

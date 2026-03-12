@@ -1,6 +1,7 @@
 package com.sky.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.sky.constant.MessageConstant;
 import com.sky.constant.OrderConstant;
 import com.sky.dto.CartDTO;
 import com.sky.dto.OrderSubmitDTO;
@@ -107,14 +108,18 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Orders> implement
             totalAmount = totalAmount.add(itemAmount);
         }
 
-        BigDecimal deliveryFee = orderSubmitDTO.getDeliveryFee() == null ? BigDecimal.ZERO : orderSubmitDTO.getDeliveryFee();
+        Merchant deliveryMerchant = merchantMapper.selectById(orderSubmitDTO.getMerchantId());
+        if (deliveryMerchant == null || (deliveryMerchant.getIsDeleted() != null && deliveryMerchant.getIsDeleted() == 1)) {
+            throw new BaseException(MessageConstant.MERCHANT_NOT_FOUND);
+        }
+
+        BigDecimal deliveryFee = deliveryMerchant.getDeliveryFee() == null
+                ? BigDecimal.ZERO
+                : deliveryMerchant.getDeliveryFee().max(BigDecimal.ZERO);
         CouponDiscountContext couponDiscountContext = calculateCouponDiscount(userId, orderSubmitDTO, totalAmount);
         BigDecimal discountAmount = couponDiscountContext.getDiscountAmount();
 
         BigDecimal payAmount = totalAmount.add(deliveryFee).subtract(discountAmount);
-        if (payAmount.compareTo(BigDecimal.ZERO) < 0) {
-            payAmount = BigDecimal.ZERO;
-        }
 
         String orderNo = generateOrderNo();
         String fullAddress = address.getProvince() + address.getCity() + address.getDistrict() + address.getDetailAddress();
@@ -305,9 +310,6 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Orders> implement
         BigDecimal roundedDiscount = expectedDiscount.setScale(2, RoundingMode.HALF_UP);
         if (roundedDiscount.compareTo(totalAmount) > 0) {
             roundedDiscount = totalAmount;
-        }
-        if (roundedDiscount.compareTo(BigDecimal.ZERO) < 0) {
-            roundedDiscount = BigDecimal.ZERO;
         }
 
         return new CouponDiscountContext(roundedDiscount, userCoupon);

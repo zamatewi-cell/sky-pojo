@@ -1,0 +1,20 @@
+<svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="400" height="400" rx="40" fill="#FFF4EA"/>
+  <rect x="36" y="36" width="328" height="328" rx="32" fill="url(#paint0_linear_222_1)"/>
+  <path d="M118 164C118 144.118 134.118 128 154 128H246C265.882 128 282 144.118 282 164V172H118V164Z" fill="#FFFFFF" fill-opacity="0.9"/>
+  <path d="M106 172H294C294 233.856 252.856 284 202 284H198C147.144 284 106 233.856 106 172Z" fill="#FFFDF9"/>
+  <path d="M144 228C157.807 228 169 216.807 169 203C169 189.193 157.807 178 144 178C130.193 178 119 189.193 119 203C119 216.807 130.193 228 144 228Z" fill="#FFB06B"/>
+  <path d="M200 240C220.435 240 237 223.435 237 203C237 182.565 220.435 166 200 166C179.565 166 163 182.565 163 203C163 223.435 179.565 240 200 240Z" fill="#FF8A4C"/>
+  <path d="M253 224C267.359 224 279 212.359 279 198C279 183.641 267.359 172 253 172C238.641 172 227 183.641 227 198C227 212.359 238.641 224 253 224Z" fill="#FFC98F"/>
+  <path d="M138 292H262" stroke="#D07A44" stroke-width="14" stroke-linecap="round"/>
+  <path d="M159 112L149 146" stroke="#7F4A2C" stroke-width="8" stroke-linecap="round"/>
+  <path d="M196 104L188 146" stroke="#7F4A2C" stroke-width="8" stroke-linecap="round"/>
+  <path d="M234 110L242 146" stroke="#7F4A2C" stroke-width="8" stroke-linecap="round"/>
+  <path d="M122 316H278" stroke="#E2B08A" stroke-width="10" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="paint0_linear_222_1" x1="200" y1="36" x2="200" y2="364" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFE6D2"/>
+      <stop offset="1" stop-color="#FFF8F2"/>
+    </linearGradient>
+  </defs>
+</svg>

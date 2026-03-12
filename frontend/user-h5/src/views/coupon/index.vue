@@ -6,6 +6,17 @@
       <span />
     </header>
 
+    <section class="coupon-guide">
+      <div class="guide-item">
+        <strong>怎么领</strong>
+        <span>登录后点“领取”，券会进入“我的券”</span>
+      </div>
+      <div class="guide-item">
+        <strong>怎么用</strong>
+        <span>下单达到门槛后，在结算页自动可选</span>
+      </div>
+    </section>
+
     <el-tabs v-model="activeTab" class="coupon-tabs">
       <el-tab-pane label="可领取" name="center">
         <div v-if="loadingCenter" class="state-wrap">
@@ -216,6 +227,34 @@ onMounted(() => {
   padding: 8px 12px;
 }
 
+.coupon-guide {
+  margin: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 107, 53, 0.14) 0%, rgba(255, 145, 77, 0.08) 100%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guide-item {
+  min-width: 0;
+
+  strong {
+    display: block;
+    margin-bottom: 4px;
+    color: $text-primary;
+    font-size: 14px;
+  }
+
+  span {
+    display: block;
+    color: $text-secondary;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+}
+
 .state-wrap {
   background: $white;
   border-radius: $border-radius-base;
@@ -261,6 +300,12 @@ onMounted(() => {
   .time {
     color: $text-tertiary;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .coupon-guide {
+    grid-template-columns: 1fr;
   }
 }
 </style>

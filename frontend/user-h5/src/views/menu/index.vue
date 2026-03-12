@@ -28,7 +28,7 @@
         <template v-else>
           <div v-if="useDemoData" class="demo-tip">当前为演示菜单，导入真实商品数据后可下单</div>
           <article v-for="item in products" :key="item.id" class="product-card">
-            <img :src="item.image || defaultImage" :alt="item.name" class="product-image" />
+            <img :src="item.image || defaultImage" :alt="item.name" class="product-image" @error="handleImageError" />
             <div class="product-info">
               <h3>{{ item.name }}</h3>
               <p>{{ item.description || '现做现卖，欢迎品尝' }}</p>
@@ -96,6 +96,7 @@ import { getProductsByCategory } from '@/api/product'
 import { addToCart as addToCartApi, deleteCartItem, getCartList, updateCartQuantity } from '@/api/cart'
 import { useUserStore } from '@/store/modules/user'
 import { showRequestError } from '@/utils/request-error'
+import productPlaceholder from '@/assets/images/product-placeholder.svg'
 
 interface CategoryItem {
   id: number
@@ -120,7 +121,7 @@ const products = ref<ProductItem[]>([])
 const loading = ref(false)
 const cartItems = ref<any[]>([])
 
-const defaultImage = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&auto=format&fit=crop'
+const defaultImage = productPlaceholder
 const useDemoData = ref(false)
 
 const demoCategories: CategoryItem[] = [
@@ -233,6 +234,16 @@ const loadCart = async () => {
   } catch {
     cartItems.value = []
   }
+}
+
+const handleImageError = (event: Event) => {
+  const target = event.target as HTMLImageElement | null
+  if (!target || target.dataset.fallbackApplied === 'true') {
+    return
+  }
+
+  target.dataset.fallbackApplied = 'true'
+  target.src = defaultImage
 }
 
 const selectCategory = (categoryId: number) => {
@@ -384,8 +395,13 @@ onMounted(async () => {
 .product-image {
   width: 84px;
   height: 84px;
-  object-fit: cover;
+  box-sizing: border-box;
+  padding: 6px;
+  object-fit: contain;
+  object-position: center;
   border-radius: 8px;
+  background: linear-gradient(180deg, #fff9f2 0%, #fff4ea 100%);
+  border: 1px solid #f4e4d2;
 }
 
 .product-info {

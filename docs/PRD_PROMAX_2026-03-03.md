@@ -6,7 +6,7 @@
 输入依据：
 - `docs/DEV_HANDOFF_2026-03-01.md`
 - `docs/PCR_PROMAX_2026-03-01.md`
-- `project_plan_v2.md`
+- `docs/project_plan_v2.md`
 - `frontend/*` 与 `backend/*` 当前实现状态
 
 ---
@@ -21,7 +21,7 @@
 - 后端统一响应模型 `Result<T>` 已兼容 `message/msg` 双字段，401 语义已接入。
 
 ### 1.2 未完成/高风险
-- `project_plan_v2.md` 与真实进度存在滞后，仍将大量已具备能力标记为“待开始”。
+- `docs/project_plan_v2.md` 与真实进度存在滞后，仍将大量已具备能力标记为“待开始”。
 - `merchant/admin` 存在页面级 TODO 和 mock 登录占位，影响“可运营”判断。
 - E2E 覆盖偏薄（仅 `smoke.spec.ts`），未覆盖“登录-加购-下单”主路径闭环。
 - `user-h5` 仍有 Sass `@import` 弃用告警，技术债尚未清理。
@@ -170,3 +170,4 @@ M3（2026-03-30）：
 
 ## 9. 版本记录
 - `2026-03-03`：首版 PRD，替代原 PCR 规划职责，统一为需求驱动与执行闭环。
+

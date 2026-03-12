@@ -1,9 +1,29 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 
+const TOKEN_KEY = 'admin_token'
+
+const isValidToken = (value: string | null) => Boolean(value && value !== 'undefined' && value !== 'null')
+
+const getInitialToken = () => {
+  const sessionToken = sessionStorage.getItem(TOKEN_KEY)
+  if (isValidToken(sessionToken)) {
+    return sessionToken as string
+  }
+
+  const legacyToken = localStorage.getItem(TOKEN_KEY)
+  if (isValidToken(legacyToken)) {
+    sessionStorage.setItem(TOKEN_KEY, legacyToken as string)
+    localStorage.removeItem(TOKEN_KEY)
+    return legacyToken as string
+  }
+
+  return ''
+}
+
 export const useAdminStore = defineStore('admin', () => {
   // State
-  const token = ref<string>(localStorage.getItem('admin_token') || '')
+  const token = ref<string>(getInitialToken())
   const adminInfo = ref<any>(null)
   
   // Getters
@@ -11,8 +31,14 @@ export const useAdminStore = defineStore('admin', () => {
   
   // Actions
   const setToken = (newToken: string) => {
+    if (!isValidToken(newToken)) {
+      logout()
+      return
+    }
+
     token.value = newToken
-    localStorage.setItem('admin_token', newToken)
+    sessionStorage.setItem(TOKEN_KEY, newToken)
+    localStorage.removeItem(TOKEN_KEY)
   }
   
   const setAdminInfo = (info: any) => {
@@ -22,7 +48,8 @@ export const useAdminStore = defineStore('admin', () => {
   const logout = () => {
     token.value = ''
     adminInfo.value = null
-    localStorage.removeItem('admin_token')
+    sessionStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(TOKEN_KEY)
   }
   
   return {

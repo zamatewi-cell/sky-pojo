@@ -19,7 +19,13 @@
             <el-button size="small" @click="triggerUpload">选择头像</el-button>
             <span>支持 JPG/PNG，建议小于 2MB</span>
           </div>
-          <input ref="fileInputRef" class="hidden-input" type="file" accept="image/*" @change="onAvatarFileChange" />
+          <input
+            ref="fileInputRef"
+            class="hidden-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            @change="onAvatarFileChange"
+          />
         </div>
 
         <el-form ref="profileFormRef" :model="profileForm" :rules="profileRules" label-position="top">
@@ -85,6 +91,7 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 const updatingProfile = ref(false)
 const updatingPassword = ref(false)
 const pendingAvatarBase64 = ref('')
+const allowedAvatarTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
 const profileForm = reactive({
   avatar: '',
@@ -171,6 +178,10 @@ const onAvatarFileChange = async (event: Event) => {
   input.value = ''
 
   if (!file) return
+  if (!allowedAvatarTypes.has(file.type)) {
+    ElMessage.warning('仅支持 JPG、PNG、WEBP、GIF 图片')
+    return
+  }
   if (file.size > 2 * 1024 * 1024) {
     ElMessage.warning('图片大小不能超过 2MB')
     return

@@ -84,6 +84,31 @@ class ReviewServiceImplTest {
     }
 
     @Test
+    void submitReviewShouldThrowWhenOrderMissing() {
+        Long userId = 1021L;
+        ReviewDTO reviewDTO = buildReviewDTO(5021L, 6021L, 7021L);
+
+        when(orderMapper.selectById(5021L)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> reviewService.submitReview(userId, reviewDTO));
+        verify(reviewMapper, never()).selectByOrderId(5021L);
+        verify(reviewMapper, never()).insert(any(Review.class));
+    }
+
+    @Test
+    void submitReviewShouldThrowWhenOrderDoesNotBelongToUser() {
+        Long userId = 1022L;
+        ReviewDTO reviewDTO = buildReviewDTO(5022L, 6022L, 7022L);
+        Orders order = buildOrder(5022L, 9999L, OrderConstant.ORDER_STATUS_COMPLETED);
+
+        when(orderMapper.selectById(5022L)).thenReturn(order);
+
+        Assertions.assertThrows(BaseException.class, () -> reviewService.submitReview(userId, reviewDTO));
+        verify(reviewMapper, never()).selectByOrderId(5022L);
+        verify(reviewMapper, never()).insert(any(Review.class));
+    }
+
+    @Test
     void submitReviewShouldThrowWhenReviewAlreadyExists() {
         Long userId = 103L;
         ReviewDTO reviewDTO = buildReviewDTO(503L, 603L, 703L);
@@ -111,6 +136,31 @@ class ReviewServiceImplTest {
         Assertions.assertEquals(200, result.getCode());
         Assertions.assertNotNull(result.getData());
         Assertions.assertEquals(List.of("a.png", "b.png", "c.png"), result.getData().getImageList());
+    }
+
+    @Test
+    void getReviewByOrderIdShouldReturnSuccessWhenReviewMissing() {
+        when(reviewMapper.selectByOrderId(602L)).thenReturn(null);
+
+        Result<ReviewVO> result = reviewService.getReviewByOrderId(602L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNull(result.getData());
+    }
+
+    @Test
+    void getReviewByOrderIdShouldKeepImageListNullWhenImagesMissing() {
+        ReviewVO reviewVO = new ReviewVO();
+        reviewVO.setOrderId(603L);
+        reviewVO.setImages(null);
+
+        when(reviewMapper.selectByOrderId(603L)).thenReturn(reviewVO);
+
+        Result<ReviewVO> result = reviewService.getReviewByOrderId(603L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertNull(result.getData().getImageList());
     }
 
     @Test
@@ -145,6 +195,21 @@ class ReviewServiceImplTest {
         Assertions.assertEquals(200, result.getCode());
         Assertions.assertNotNull(result.getData());
         Assertions.assertEquals(List.of("x.jpg", "y.jpg"), result.getData().get(0).getImageList());
+    }
+
+    @Test
+    void listUserReviewsShouldKeepImageListNullWhenImagesMissing() {
+        ReviewVO first = new ReviewVO();
+        first.setUserId(802L);
+        first.setImages(null);
+
+        when(reviewMapper.selectByUserId(802L)).thenReturn(List.of(first));
+
+        Result<List<ReviewVO>> result = reviewService.listUserReviews(802L);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertNull(result.getData().get(0).getImageList());
     }
 
     private ReviewDTO buildReviewDTO(Long orderId, Long merchantId, Long productId) {

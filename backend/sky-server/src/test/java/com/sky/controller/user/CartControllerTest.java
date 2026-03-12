@@ -130,9 +130,21 @@ class CartControllerTest {
     }
 
     @Test
-    void clearShouldMapBusinessExceptionThroughAdvice() throws Exception {
+    void clearShouldDelegateWithCurrentUserId() throws Exception {
         BaseContext.setCurrentId(406L);
-        when(cartService.clearCart(406L)).thenThrow(new BaseException("cart locked"));
+        when(cartService.clearCart(406L)).thenReturn(Result.success());
+
+        mockMvc.perform(delete("/user/cart/clear"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(cartService).clearCart(406L);
+    }
+
+    @Test
+    void clearShouldMapBusinessExceptionThroughAdvice() throws Exception {
+        BaseContext.setCurrentId(411L);
+        when(cartService.clearCart(411L)).thenThrow(new BaseException("cart locked"));
 
         mockMvc.perform(delete("/user/cart/clear"))
                 .andExpect(status().isOk())

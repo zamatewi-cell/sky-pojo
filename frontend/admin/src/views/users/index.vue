@@ -3,37 +3,37 @@
     <el-card shadow="never">
       <template #header>
         <div class="header-row">
-          <span class="title">用户管理</span>
+          <span class="title">User Management</span>
           <div class="actions">
             <el-input
               v-model="searchKeyword"
-              placeholder="按用户名/手机号搜索"
+              placeholder="Search by username or phone"
               clearable
               class="search-input"
               @keyup.enter="handleSearch"
             />
-            <el-button type="primary" @click="handleSearch">搜索</el-button>
+            <el-button type="primary" @click="handleSearch">Search</el-button>
           </div>
         </div>
       </template>
 
       <el-table :data="userList" v-loading="loading" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column label="头像" width="90">
+        <el-table-column label="Avatar" width="90">
           <template #default="{ row }">
             <el-avatar :size="40" :src="row.avatar || defaultAvatar" />
           </template>
         </el-table-column>
-        <el-table-column prop="username" label="用户名" min-width="140" />
-        <el-table-column prop="nickname" label="昵称" min-width="140" />
-        <el-table-column prop="phone" label="手机号" width="140" />
-        <el-table-column label="会员等级" width="120">
+        <el-table-column prop="username" label="Username" min-width="140" />
+        <el-table-column prop="nickname" label="Nickname" min-width="140" />
+        <el-table-column prop="phone" label="Phone" width="140" />
+        <el-table-column label="Level" width="120">
           <template #default="{ row }">
             <el-tag :type="levelType(row.level)">{{ levelText(row.level) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="points" label="积分" width="100" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="points" label="Points" width="100" />
+        <el-table-column label="Status" width="110">
           <template #default="{ row }">
             <el-switch
               v-model="row.status"
@@ -43,10 +43,10 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="Actions" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" link @click="handleView(row)">查看</el-button>
-            <el-button type="danger" link @click="handleDelete(row)">删除</el-button>
+            <el-button type="primary" link @click="handleView(row)">View</el-button>
+            <el-button type="danger" link @click="handleDelete(row)">Delete</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -64,17 +64,17 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="detailVisible" title="用户详情" width="560px">
+    <el-dialog v-model="detailVisible" title="User Detail" width="560px">
       <div v-if="currentUser">
         <el-descriptions :column="2" border>
-          <el-descriptions-item label="用户ID">{{ currentUser.id }}</el-descriptions-item>
-          <el-descriptions-item label="用户名">{{ currentUser.username }}</el-descriptions-item>
-          <el-descriptions-item label="昵称">{{ currentUser.nickname || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="手机号">{{ currentUser.phone || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="等级">{{ levelText(currentUser.level) }}</el-descriptions-item>
-          <el-descriptions-item label="积分">{{ currentUser.points || 0 }}</el-descriptions-item>
-          <el-descriptions-item label="余额">¥{{ Number(currentUser.balance || 0).toFixed(2) }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ currentUser.status === 1 ? '正常' : '禁用' }}</el-descriptions-item>
+          <el-descriptions-item label="User ID">{{ currentUser.id }}</el-descriptions-item>
+          <el-descriptions-item label="Username">{{ currentUser.username }}</el-descriptions-item>
+          <el-descriptions-item label="Nickname">{{ currentUser.nickname || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="Phone">{{ currentUser.phone || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="Level">{{ levelText(currentUser.level) }}</el-descriptions-item>
+          <el-descriptions-item label="Points">{{ currentUser.points || 0 }}</el-descriptions-item>
+          <el-descriptions-item label="Total Spend">CNY {{ Number(currentUser.totalAmount || 0).toFixed(2) }}</el-descriptions-item>
+          <el-descriptions-item label="Status">{{ currentUser.status === 1 ? 'Active' : 'Disabled' }}</el-descriptions-item>
         </el-descriptions>
       </div>
     </el-dialog>
@@ -95,7 +95,7 @@ interface UserItem {
   phone?: string
   level?: number
   points?: number
-  balance?: number
+  totalAmount?: number
   status: number
 }
 
@@ -133,12 +133,12 @@ const levelType = (level?: number) => {
 
 const levelText = (level?: number) => {
   const map: Record<number, string> = {
-    1: '普通会员',
-    2: '黄金会员',
-    3: '铂金会员',
-    4: '黑钻会员'
+    1: 'Normal',
+    2: 'Gold',
+    3: 'Platinum',
+    4: 'Diamond'
   }
-  return map[level || 1] || '普通会员'
+  return map[level || 1] || 'Normal'
 }
 
 const loadUsers = async () => {
@@ -154,7 +154,7 @@ const loadUsers = async () => {
     userList.value = pageData.list
     total.value = pageData.total
   } catch (error: any) {
-    showRequestError(error, '加载用户失败')
+    showRequestError(error, 'Failed to load users')
   } finally {
     loading.value = false
   }
@@ -175,10 +175,10 @@ const handleStatusChange = async (row: UserItem, nextStatus: number) => {
   const previous = row.status === 1 ? 0 : 1
   try {
     await updateUserStatus(row.id, nextStatus)
-    ElMessage.success('状态更新成功')
+    ElMessage.success('Status updated')
   } catch (error: any) {
     row.status = previous
-    showRequestError(error, '状态更新失败')
+    showRequestError(error, 'Failed to update status')
   }
 }
 
@@ -188,24 +188,24 @@ const handleView = async (row: UserItem) => {
     currentUser.value = (res.data || null) as UserItem | null
     detailVisible.value = true
   } catch (error: any) {
-    showRequestError(error, '加载用户详情失败')
+    showRequestError(error, 'Failed to load user detail')
   }
 }
 
 const handleDelete = async (row: UserItem) => {
   try {
-    await ElMessageBox.confirm(`确定删除用户「${row.username}」吗？`, '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(`Delete user "${row.username}"?`, 'Confirm', {
+      confirmButtonText: 'Delete',
+      cancelButtonText: 'Cancel',
       type: 'warning'
     })
 
     await deleteUser(row.id)
-    ElMessage.success('用户删除成功')
+    ElMessage.success('User deleted')
     await loadUsers()
   } catch (error: any) {
     if (error !== 'cancel') {
-      showRequestError(error, '用户删除失败')
+      showRequestError(error, 'Failed to delete user')
     }
   }
 }

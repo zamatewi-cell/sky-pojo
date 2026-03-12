@@ -8,12 +8,13 @@
         </div>
       </template>
 
-      <el-alert
-        title="默认账号：admin / admin123456（如已配置环境变量，请使用实际值）"
-        type="info"
-        :closable="false"
-        class="account-hint"
-      />
+      <div v-if="showDemoHint" class="account-hint">
+        <div class="account-hint__title">本地测试账号</div>
+        <div class="account-hint__row">
+          <span>管理员：`admin / admin123456`</span>
+          <el-button link type="primary" @click="fillDemoAccount">一键填入</el-button>
+        </div>
+      </div>
 
       <el-form ref="loginFormRef" :model="loginForm" :rules="loginRules" class="login-form">
         <el-form-item prop="username">
@@ -60,6 +61,7 @@ import { showRequestError } from '@/utils/request-error'
 
 const router = useRouter()
 const adminStore = useAdminStore()
+const showDemoHint = import.meta.env.DEV
 
 const loginFormRef = ref<FormInstance>()
 const loading = ref(false)
@@ -75,6 +77,11 @@ const loginRules: FormRules = {
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码长度不能少于 6 位', trigger: 'blur' }
   ]
+}
+
+const fillDemoAccount = () => {
+  loginForm.username = 'admin'
+  loginForm.password = 'admin123456'
 }
 
 const handleLogin = async () => {
@@ -143,6 +150,26 @@ const handleLogin = async () => {
 
   .account-hint {
     margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f5f8ff;
+    border: 1px solid #d8e4ff;
+
+    &__title {
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #304156;
+    }
+
+    &__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: #606266;
+    }
   }
 
   .login-form {

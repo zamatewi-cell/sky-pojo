@@ -101,6 +101,23 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void mockPaymentShouldThrowWhenOrderMissing() {
+        Long userId = 101L;
+        Long orderId = 90021L;
+
+        PaymentDTO paymentDTO = new PaymentDTO();
+        paymentDTO.setOrderId(orderId);
+        paymentDTO.setPayType(OrderConstant.PAY_TYPE_ALIPAY);
+
+        when(orderMapper.selectById(orderId)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> paymentService.mockPayment(userId, paymentDTO));
+        verify(paymentMapper, never()).insert(any(Payment.class));
+        verify(orderMapper, never()).updatePayInfo(orderId, OrderConstant.PAY_TYPE_ALIPAY);
+        verify(orderMapper, never()).startDelivery(orderId);
+    }
+
+    @Test
     void mockPaymentShouldThrowWhenOrderStatusIsNotPendingPayment() {
         Long userId = 101L;
         Long orderId = 9003L;
@@ -116,6 +133,27 @@ class PaymentServiceImplTest {
         verify(paymentMapper, never()).insert(any(Payment.class));
         verify(orderMapper, never()).updatePayInfo(orderId, OrderConstant.PAY_TYPE_BALANCE);
         verify(orderMapper, never()).startDelivery(orderId);
+    }
+
+    @Test
+    void mockPaymentShouldReturnBalancePayTypeText() {
+        Long userId = 102L;
+        Long orderId = 90031L;
+        Orders order = buildOrder(orderId, userId, OrderConstant.ORDER_STATUS_PENDING_PAYMENT);
+
+        PaymentDTO paymentDTO = new PaymentDTO();
+        paymentDTO.setOrderId(orderId);
+        paymentDTO.setPayType(OrderConstant.PAY_TYPE_BALANCE);
+
+        when(orderMapper.selectById(orderId)).thenReturn(order);
+        when(paymentMapper.insert(any(Payment.class))).thenReturn(1);
+
+        Result<PaymentVO> result = paymentService.mockPayment(userId, paymentDTO);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals(OrderConstant.PAY_TYPE_BALANCE, result.getData().getPayType());
+        Assertions.assertEquals("余额支付", result.getData().getPayTypeText());
     }
 
     @Test
@@ -141,12 +179,54 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void getPaymentStatusShouldThrowWhenOrderMissing() {
+        Long userId = 302L;
+        Long orderId = 90041L;
+
+        when(orderMapper.selectById(orderId)).thenReturn(null);
+
+        Assertions.assertThrows(BaseException.class, () -> paymentService.getPaymentStatus(userId, orderId));
+    }
+
+    @Test
     void getPaymentStatusShouldThrowWhenOrderDoesNotBelongToUser() {
         Long orderId = 9005L;
         Orders order = buildOrder(orderId, 401L, OrderConstant.ORDER_STATUS_PAID);
         when(orderMapper.selectById(orderId)).thenReturn(order);
 
         Assertions.assertThrows(BaseException.class, () -> paymentService.getPaymentStatus(402L, orderId));
+    }
+
+    @Test
+    void getPaymentStatusShouldReturnUnknownPayTypeTextWhenUnsupportedType() {
+        Long userId = 303L;
+        Long orderId = 90051L;
+        Orders order = buildOrder(orderId, userId, OrderConstant.ORDER_STATUS_PAID);
+        order.setPayType(99);
+
+        when(orderMapper.selectById(orderId)).thenReturn(order);
+
+        Result<PaymentVO> result = paymentService.getPaymentStatus(userId, orderId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals("未知", result.getData().getPayTypeText());
+    }
+
+    @Test
+    void getPaymentStatusShouldReturnNullPayTypeTextWhenPayTypeMissing() {
+        Long userId = 304L;
+        Long orderId = 90052L;
+        Orders order = buildOrder(orderId, userId, OrderConstant.ORDER_STATUS_PAID);
+        order.setPayType(null);
+
+        when(orderMapper.selectById(orderId)).thenReturn(order);
+
+        Result<PaymentVO> result = paymentService.getPaymentStatus(userId, orderId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertNull(result.getData().getPayTypeText());
     }
 
     private Orders buildOrder(Long orderId, Long userId, Integer status) {

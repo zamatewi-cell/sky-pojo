@@ -1,6 +1,7 @@
 package com.sky.utils;
 
 import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
@@ -11,9 +12,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * JWT工具类
+ * JWT utility.
  */
 public class JwtUtil {
+
+    private static final String CLAIM_USER_ID = "userId";
+    private static final String CLAIM_USERNAME = "username";
+    private static final String CLAIM_ROLE = "role";
 
     private static volatile String secret = "CHANGE_ME_JWT_SECRET";
     private static volatile long expiration = 86400000L;
@@ -22,7 +27,7 @@ public class JwtUtil {
     }
 
     /**
-     * 运行时注入密钥与过期时间，避免仓库硬编码。
+     * Configure runtime JWT settings.
      */
     public static void configure(String jwtSecret, Long jwtExpiration) {
         if (StringUtils.hasText(jwtSecret)) {
@@ -34,26 +39,34 @@ public class JwtUtil {
     }
 
     /**
-     * 生成token
+     * Create token without an explicit role claim.
      */
     public static String createToken(Long userId, String username) {
-        // 过期时间
+        return createToken(userId, username, null);
+    }
+
+    /**
+     * Create token with an optional role claim.
+     */
+    public static String createToken(Long userId, String username, String role) {
         Date expireDate = new Date(System.currentTimeMillis() + expiration);
-        // 设置Header
         Map<String, Object> header = new HashMap<>();
         header.put("alg", "HS256");
         header.put("typ", "JWT");
 
-        return JWT.create()
+        JWTCreator.Builder builder = JWT.create()
                 .withHeader(header)
-                .withClaim("userId", userId)
-                .withClaim("username", username)
-                .withExpiresAt(expireDate)
-                .sign(Algorithm.HMAC256(secret));
+                .withClaim(CLAIM_USER_ID, userId)
+                .withClaim(CLAIM_USERNAME, username)
+                .withExpiresAt(expireDate);
+        if (StringUtils.hasText(role)) {
+            builder.withClaim(CLAIM_ROLE, role);
+        }
+        return builder.sign(Algorithm.HMAC256(secret));
     }
 
     /**
-     * 验证token
+     * Verify token validity.
      */
     public static DecodedJWT verifyToken(String token) {
         JWTVerifier verifier = JWT.require(Algorithm.HMAC256(secret)).build();
@@ -61,18 +74,32 @@ public class JwtUtil {
     }
 
     /**
-     * 获取用户ID
+     * Get user id from token.
      */
     public static Long getUserId(String token) {
         DecodedJWT jwt = JWT.decode(token);
-        return jwt.getClaim("userId").asLong();
+        return jwt.getClaim(CLAIM_USER_ID).asLong();
     }
 
     /**
-     * 获取用户名
+     * Get username from token.
      */
     public static String getUsername(String token) {
         DecodedJWT jwt = JWT.decode(token);
-        return jwt.getClaim("username").asString();
+        return jwt.getClaim(CLAIM_USERNAME).asString();
+    }
+
+    /**
+     * Get role from token.
+     */
+    public static String getRole(String token) {
+        return getRole(JWT.decode(token));
+    }
+
+    /**
+     * Get role from decoded JWT.
+     */
+    public static String getRole(DecodedJWT jwt) {
+        return jwt.getClaim(CLAIM_ROLE).asString();
     }
 }

@@ -6,6 +6,7 @@ import com.sky.context.BaseContext;
 import com.sky.dto.MerchantUpdateDTO;
 import com.sky.dto.UserLoginDTO;
 import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.handler.GlobalExceptionHandler;
 import com.sky.service.BackofficeAuthService;
 import com.sky.vo.UserLoginVO;
@@ -95,6 +96,30 @@ class MerchantAuthControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void loginShouldMaskAuthenticationFailureReason() throws Exception {
+        when(backofficeAuthService.merchantLogin(any(UserLoginDTO.class))).thenThrow(new BaseException("密码错误"));
+
+        mockMvc.perform(post("/merchant/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginDto("merchant", "123456"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("登录失败"));
+    }
+
+    @Test
+    void loginShouldPreserveRateLimitResponse() throws Exception {
+        when(backofficeAuthService.merchantLogin(any(UserLoginDTO.class)))
+                .thenThrow(new RateLimitException("请求过于频繁，请稍后再试"));
+
+        mockMvc.perform(post("/merchant/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginDto("merchant", "123456"))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(429));
     }
 
     @Test

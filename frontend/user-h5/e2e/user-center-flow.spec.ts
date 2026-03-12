@@ -75,7 +75,8 @@ const registerAndLogin = async (
 
 const setLoginToken = async (page: Page, token: string) => {
   await page.addInitScript((rawToken) => {
-    window.localStorage.setItem('token', rawToken)
+    window.sessionStorage.setItem('token', rawToken)
+    window.localStorage.removeItem('token')
   }, token)
 }
 

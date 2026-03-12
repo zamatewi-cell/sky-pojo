@@ -2,6 +2,7 @@ package com.sky.handler;
 
 import com.sky.constant.MessageConstant;
 import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.result.Result;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,16 @@ public class GlobalExceptionHandler {
             return Result.error(401, ex.getMessage());
         }
         return Result.error(ex.getMessage());
+    }
+
+    /**
+     * Handle rate limit violations.
+     */
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<Result<String>> exceptionHandler(RateLimitException ex) {
+        log.warn("请求触发限流: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Result.error(HttpStatus.TOO_MANY_REQUESTS.value(), ex.getMessage()));
     }
 
     /**

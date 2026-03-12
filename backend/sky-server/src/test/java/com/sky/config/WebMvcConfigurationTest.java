@@ -1,5 +1,6 @@
 package com.sky.config;
 
+import com.sky.interceptor.AuthRateLimitInterceptor;
 import com.sky.interceptor.JwtTokenInterceptor;
 import com.sky.json.JacksonObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -59,8 +60,10 @@ class WebMvcConfigurationTest {
 
     @Test
     void addInterceptorsShouldRegisterJwtInterceptorWithExpectedPaths() {
+        AuthRateLimitInterceptor authRateLimitInterceptor = mock(AuthRateLimitInterceptor.class);
         JwtTokenInterceptor interceptor = mock(JwtTokenInterceptor.class);
         WebMvcConfiguration configuration = newConfiguration("*");
+        ReflectionTestUtils.setField(configuration, "authRateLimitInterceptor", authRateLimitInterceptor);
         ReflectionTestUtils.setField(configuration, "jwtTokenInterceptor", interceptor);
         InterceptorRegistry registry = new InterceptorRegistry();
 
@@ -68,13 +71,20 @@ class WebMvcConfigurationTest {
 
         @SuppressWarnings("unchecked")
         List<Object> registrations = (List<Object>) ReflectionTestUtils.getField(registry, "registrations");
-        Object registration = registrations.get(0);
+        Object authRegistration = registrations.get(0);
+        Object authRegisteredInterceptor = ReflectionTestUtils.getField(authRegistration, "interceptor");
+        @SuppressWarnings("unchecked")
+        List<String> authIncludePatterns = (List<String>) ReflectionTestUtils.getField(authRegistration, "includePatterns");
+
+        Object registration = registrations.get(1);
         Object registeredInterceptor = ReflectionTestUtils.getField(registration, "interceptor");
         @SuppressWarnings("unchecked")
         List<String> includePatterns = (List<String>) ReflectionTestUtils.getField(registration, "includePatterns");
         @SuppressWarnings("unchecked")
         List<String> excludePatterns = (List<String>) ReflectionTestUtils.getField(registration, "excludePatterns");
 
+        assertSameInterceptor(authRateLimitInterceptor, authRegisteredInterceptor);
+        assertIterableEquals(List.of("/user/login", "/user/register", "/admin/login", "/merchant/login"), authIncludePatterns);
         assertSameInterceptor(interceptor, registeredInterceptor);
         assertIterableEquals(List.of("/**"), includePatterns);
         assertTrue(excludePatterns.contains("/user/login"));
@@ -82,7 +92,7 @@ class WebMvcConfigurationTest {
         assertTrue(excludePatterns.contains("/merchant/login"));
         assertTrue(excludePatterns.contains("/user/category/**"));
         assertTrue(excludePatterns.contains("/user/product/**"));
-        assertTrue(excludePatterns.contains("/common/**"));
+        assertTrue(excludePatterns.contains("/upload/**"));
     }
 
     @Test
@@ -140,6 +150,7 @@ class WebMvcConfigurationTest {
 
     private WebMvcConfiguration newConfiguration(String allowedOrigins) {
         WebMvcConfiguration configuration = new WebMvcConfiguration();
+        ReflectionTestUtils.setField(configuration, "authRateLimitInterceptor", mock(AuthRateLimitInterceptor.class));
         ReflectionTestUtils.setField(configuration, "jwtTokenInterceptor", mock(JwtTokenInterceptor.class));
         ReflectionTestUtils.setField(configuration, "uploadPath", "E:/uploads/");
         ReflectionTestUtils.setField(configuration, "allowedOrigins", allowedOrigins);
@@ -155,7 +166,7 @@ class WebMvcConfigurationTest {
         return config;
     }
 
-    private void assertSameInterceptor(JwtTokenInterceptor expected, Object registeredInterceptor) {
+    private void assertSameInterceptor(Object expected, Object registeredInterceptor) {
         if (registeredInterceptor instanceof MappedInterceptor mappedInterceptor) {
             assertEquals(expected, mappedInterceptor.getInterceptor());
             return;

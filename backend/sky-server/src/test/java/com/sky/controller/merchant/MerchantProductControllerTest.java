@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,13 +40,14 @@ class MerchantProductControllerTest {
 
     private final ProductService productService = Mockito.mock(ProductService.class);
 
+    private MerchantProductController controller;
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
     private LocalValidatorFactoryBean validator;
 
     @BeforeEach
     void setUp() {
-        MerchantProductController controller = new MerchantProductController();
+        controller = new MerchantProductController();
         ReflectionTestUtils.setField(controller, "productService", productService);
 
         validator = new LocalValidatorFactoryBean();
@@ -86,6 +88,65 @@ class MerchantProductControllerTest {
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.list[0].id").value(8101))
                 .andExpect(jsonPath("$.data.pageSize").value(1));
+    }
+
+    @Test
+    void listShouldReturnServiceErrorPayload() throws Exception {
+        BaseContext.setCurrentId(80L);
+        when(productService.listByMerchantId(80L)).thenReturn(Result.error("merchant products unavailable"));
+
+        mockMvc.perform(get("/merchant/product/list"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("merchant products unavailable"));
+    }
+
+    @Test
+    void listShouldHandleNullInputsAndEmptyServiceData() {
+        BaseContext.setCurrentId(80L);
+        when(productService.listByMerchantId(80L)).thenReturn(Result.success(null));
+
+        Result<com.sky.vo.PageResultVO<ProductVO>> result = controller.list(null, null, null, null);
+
+        assertThat(result.getCode()).isEqualTo(200);
+        assertThat(result.getData().getList()).isEmpty();
+        assertThat(result.getData().getTotal()).isEqualTo(0L);
+        assertThat(result.getData().getPage()).isEqualTo(1L);
+        assertThat(result.getData().getPageSize()).isEqualTo(10L);
+    }
+
+    @Test
+    void listShouldKeepProductsWhenKeywordNormalizesToEmpty() {
+        BaseContext.setCurrentId(80L);
+        when(productService.listByMerchantId(80L)).thenReturn(Result.success(List.of(
+                productVo(8000L, 80L, 901L, "All Day Breakfast")
+        )));
+
+        Result<com.sky.vo.PageResultVO<ProductVO>> result = controller.list(null, "   ", 1L, 10L);
+
+        assertThat(result.getCode()).isEqualTo(200);
+        assertThat(result.getData().getList()).extracting(ProductVO::getId).containsExactly(8000L);
+        assertThat(result.getData().getTotal()).isEqualTo(1L);
+    }
+
+    @Test
+    void listShouldRejectNullNamesAndNonMatchingKeywordsWhileClampingInvalidPaging() {
+        BaseContext.setCurrentId(80L);
+        ProductVO unnamed = productVo(8001L, 80L, 901L, "Fallback");
+        unnamed.setName(null);
+        when(productService.listByMerchantId(80L)).thenReturn(Result.success(List.of(
+                unnamed,
+                productVo(8002L, 80L, 901L, "Soup"),
+                productVo(8003L, 80L, 901L, "Milk Tea")
+        )));
+
+        Result<com.sky.vo.PageResultVO<ProductVO>> result = controller.list(null, "tea", 0L, 0L);
+
+        assertThat(result.getCode()).isEqualTo(200);
+        assertThat(result.getData().getList()).extracting(ProductVO::getId).containsExactly(8003L);
+        assertThat(result.getData().getTotal()).isEqualTo(1L);
+        assertThat(result.getData().getPage()).isEqualTo(1L);
+        assertThat(result.getData().getPageSize()).isEqualTo(10L);
     }
 
     @Test
@@ -148,6 +209,19 @@ class MerchantProductControllerTest {
     }
 
     @Test
+    void deleteShouldDelegateOwnedProduct() throws Exception {
+        BaseContext.setCurrentId(85L);
+        when(productService.getProductById(8500L)).thenReturn(Result.success(productVo(8500L, 85L, 905L, "Visible")));
+        when(productService.deleteProduct(8500L)).thenReturn(Result.success());
+
+        mockMvc.perform(delete("/merchant/product/8500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(productService).deleteProduct(8500L);
+    }
+
+    @Test
     void deleteShouldRejectCrossMerchantAccess() throws Exception {
         BaseContext.setCurrentId(85L);
         when(productService.getProductById(8501L)).thenReturn(Result.success(productVo(8501L, 99L, 905L, "Hidden")));
@@ -156,6 +230,31 @@ class MerchantProductControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value(MessageConstant.PRODUCT_NOT_FOUND));
+    }
+
+    @Test
+    void requireOwnedProductShouldRejectMissingPayloads() {
+        when(productService.getProductById(8801L)).thenReturn(null);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedProduct", 88L, 8801L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
+
+        when(productService.getProductById(8802L)).thenReturn(Result.success(null));
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedProduct", 88L, 8802L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
+
+        ProductVO noMerchant = productVo(8803L, 88L, 908L, "No Merchant");
+        noMerchant.setMerchantId(null);
+        when(productService.getProductById(8803L)).thenReturn(Result.success(noMerchant));
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedProduct", 88L, 8803L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
+    }
+
+    @Test
+    void requireOwnedProductShouldRejectNonSuccessCode() {
+        when(productService.getProductById(8804L)).thenReturn(Result.error("query failed"));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(controller, "requireOwnedProduct", 88L, 8804L))
+                .isInstanceOf(com.sky.exception.BaseException.class);
     }
 
     @Test

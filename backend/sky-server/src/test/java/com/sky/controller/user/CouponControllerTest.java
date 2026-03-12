@@ -91,9 +91,23 @@ class CouponControllerTest {
     }
 
     @Test
-    void listUsedCouponsShouldMapBusinessExceptionThroughAdvice() throws Exception {
+    void listUsedCouponsShouldReturnUsedCoupons() throws Exception {
         BaseContext.setCurrentId(503L);
-        when(couponService.listUsedCoupons(503L)).thenThrow(new BaseException("coupon history unavailable"));
+        when(couponService.listUsedCoupons(503L)).thenReturn(Result.success(List.of(userCoupon(6002L, "used coupon", 1))));
+
+        mockMvc.perform(get("/user/coupon/my/used"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].id").value(6002))
+                .andExpect(jsonPath("$.data[0].status").value(1));
+
+        verify(couponService).listUsedCoupons(503L);
+    }
+
+    @Test
+    void listUsedCouponsShouldMapBusinessExceptionThroughAdvice() throws Exception {
+        BaseContext.setCurrentId(504L);
+        when(couponService.listUsedCoupons(504L)).thenThrow(new BaseException("coupon history unavailable"));
 
         mockMvc.perform(get("/user/coupon/my/used"))
                 .andExpect(status().isOk())

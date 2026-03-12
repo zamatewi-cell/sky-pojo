@@ -138,17 +138,31 @@ class AddressControllerTest {
     }
 
     @Test
-    void getByIdShouldMapBusinessExceptionThroughAdvice() throws Exception {
+    void getByIdShouldReturnAddressDetail() throws Exception {
         BaseContext.setCurrentId(207L);
-        when(userAddressService.getAddressDetail(207L, 3007L)).thenThrow(new BaseException("address missing"));
+        when(userAddressService.getAddressDetail(207L, 3007L)).thenReturn(Result.success(address(7L, "Detail")));
 
         mockMvc.perform(get("/user/address/3007"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.id").value(7))
+                .andExpect(jsonPath("$.data.label").value("Detail"));
+
+        verify(userAddressService).getAddressDetail(207L, 3007L);
+    }
+
+    @Test
+    void getByIdShouldMapBusinessExceptionThroughAdvice() throws Exception {
+        BaseContext.setCurrentId(208L);
+        when(userAddressService.getAddressDetail(208L, 3008L)).thenThrow(new BaseException("address missing"));
+
+        mockMvc.perform(get("/user/address/3008"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("address missing"))
                 .andExpect(jsonPath("$.msg").value("address missing"));
 
-        verify(userAddressService).getAddressDetail(207L, 3007L);
+        verify(userAddressService).getAddressDetail(208L, 3008L);
     }
 
     @Test

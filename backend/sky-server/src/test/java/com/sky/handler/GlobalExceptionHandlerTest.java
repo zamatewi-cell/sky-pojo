@@ -2,6 +2,7 @@ package com.sky.handler;
 
 import com.sky.constant.MessageConstant;
 import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.result.Result;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -43,6 +44,18 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(500, result.getCode());
         assertEquals("business failed", result.getMessage());
+    }
+
+    @Test
+    void exceptionHandlerShouldMapRateLimitExceptionTo429() {
+        ResponseEntity<Result<String>> response = handler.exceptionHandler(
+                new RateLimitException(MessageConstant.TOO_MANY_REQUESTS)
+        );
+
+        assertEquals(429, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(429, response.getBody().getCode());
+        assertEquals(MessageConstant.TOO_MANY_REQUESTS, response.getBody().getMessage());
     }
 
     @Test

@@ -110,6 +110,30 @@ class BackofficeOrderServiceImplTest {
     }
 
     @Test
+    void listAdminOrdersShouldAllowBlankKeywordWithoutFilteringBranch() {
+        when(orderMapper.selectPage(org.mockito.ArgumentMatchers.<Page<Orders>>any(), any())).thenAnswer(invocation -> {
+            Page<Orders> pageArg = invocation.getArgument(0);
+            Assertions.assertEquals(2L, pageArg.getCurrent());
+            Assertions.assertEquals(20L, pageArg.getSize());
+            pageArg.setRecords(new ArrayList<>());
+            pageArg.setTotal(0);
+            return pageArg;
+        });
+
+        PageResultVO<BackofficeOrderListVO> result = backofficeOrderService.listAdminOrders(
+                OrderConstant.ORDER_STATUS_PAID,
+                "   ",
+                2L,
+                20L
+        );
+
+        Assertions.assertEquals(0L, result.getTotal());
+        Assertions.assertEquals(2L, result.getPage());
+        Assertions.assertEquals(20L, result.getPageSize());
+        Assertions.assertTrue(result.getList().isEmpty());
+    }
+
+    @Test
     void listMerchantOrdersShouldClampPaginationLimitItemsAndReuseMerchantLookup() {
         Orders first = buildOrder(301L, 11L, OrderConstant.ORDER_STATUS_PAID, "NO301");
         Orders second = buildOrder(302L, 11L, OrderConstant.ORDER_STATUS_DELIVERING, "NO302");
@@ -153,6 +177,31 @@ class BackofficeOrderServiceImplTest {
     }
 
     @Test
+    void listMerchantOrdersShouldDefaultPageSizeWhenNonPositive() {
+        when(orderMapper.selectPage(org.mockito.ArgumentMatchers.<Page<Orders>>any(), any())).thenAnswer(invocation -> {
+            Page<Orders> pageArg = invocation.getArgument(0);
+            Assertions.assertEquals(3L, pageArg.getCurrent());
+            Assertions.assertEquals(10L, pageArg.getSize());
+            pageArg.setRecords(new ArrayList<>());
+            pageArg.setTotal(0);
+            return pageArg;
+        });
+
+        PageResultVO<BackofficeOrderListVO> result = backofficeOrderService.listMerchantOrders(
+                77L,
+                null,
+                null,
+                3L,
+                0L
+        );
+
+        Assertions.assertEquals(0L, result.getTotal());
+        Assertions.assertEquals(3L, result.getPage());
+        Assertions.assertEquals(10L, result.getPageSize());
+        Assertions.assertTrue(result.getList().isEmpty());
+    }
+
+    @Test
     void getAdminOrderDetailShouldThrowWhenOrderMissing() {
         when(orderMapper.selectById(401L)).thenReturn(null);
 
@@ -176,6 +225,20 @@ class BackofficeOrderServiceImplTest {
         Assertions.assertEquals("", detail.getMerchantName());
         Assertions.assertEquals("Alice", detail.getContactName());
         Assertions.assertNotEquals(BackofficeOrderServiceImpl.getStatusText(null), detail.getStatusText());
+        Assertions.assertTrue(detail.getItems().isEmpty());
+    }
+
+    @Test
+    void getAdminOrderDetailShouldHandleNullOrderDetailsAsEmptyList() {
+        Orders order = buildOrder(4021L, 41L, OrderConstant.ORDER_STATUS_DELIVERING, "NO4021");
+        when(orderMapper.selectById(4021L)).thenReturn(order);
+        when(merchantMapper.selectById(41L)).thenReturn(null);
+        when(orderDetailMapper.selectByOrderId(4021L)).thenReturn(null);
+
+        BackofficeOrderDetailVO detail = backofficeOrderService.getAdminOrderDetail(4021L);
+
+        Assertions.assertNotNull(detail);
+        Assertions.assertNotNull(detail.getItems());
         Assertions.assertTrue(detail.getItems().isEmpty());
     }
 
@@ -305,6 +368,21 @@ class BackofficeOrderServiceImplTest {
                 backofficeOrderService,
                 "convertToListVO",
                 new ArrayList<>(),
+                true
+        );
+
+        Assertions.assertNotNull(result);
+        Assertions.assertTrue(result.isEmpty());
+        verifyNoInteractions(orderDetailMapper, merchantMapper);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void convertToListVOShouldReturnEmptyForNullRecords() {
+        List<BackofficeOrderListVO> result = (List<BackofficeOrderListVO>) ReflectionTestUtils.invokeMethod(
+                backofficeOrderService,
+                "convertToListVO",
+                null,
                 true
         );
 

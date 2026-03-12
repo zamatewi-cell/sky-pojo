@@ -8,12 +8,14 @@
         </div>
       </template>
 
-      <el-alert
-        title="演示账号可用：1 / Sky Demo Kitchen / 13800000001，密码 merchant123456"
-        type="info"
-        :closable="false"
-        class="account-hint"
-      />
+      <div v-if="showDemoHint" class="account-hint">
+        <div class="account-hint__title">本地测试账号</div>
+        <div class="account-hint__row">
+          <span>商家：`1 / merchant123456`</span>
+          <el-button link type="primary" @click="fillDemoAccount('1')">填入账号</el-button>
+        </div>
+        <div class="account-hint__meta">也可使用 `Sky Demo Kitchen` 或 `13800000001` 登录</div>
+      </div>
 
       <el-form ref="loginFormRef" :model="loginForm" :rules="loginRules" class="login-form">
         <el-form-item prop="username">
@@ -60,6 +62,7 @@ import { showRequestError } from '@/utils/request-error'
 
 const router = useRouter()
 const merchantStore = useMerchantStore()
+const showDemoHint = import.meta.env.DEV
 
 const loginFormRef = ref<FormInstance>()
 const loading = ref(false)
@@ -75,6 +78,11 @@ const loginRules: FormRules = {
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码长度不能少于 6 位', trigger: 'blur' }
   ]
+}
+
+const fillDemoAccount = (username = '1') => {
+  loginForm.username = username
+  loginForm.password = 'merchant123456'
 }
 
 const handleLogin = async () => {
@@ -143,6 +151,33 @@ const handleLogin = async () => {
 
   .account-hint {
     margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #fff5f0;
+    border: 1px solid rgba(255, 107, 53, 0.24);
+
+    &__title {
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #c2410c;
+    }
+
+    &__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: #7c2d12;
+    }
+
+    &__meta {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #9a3412;
+      line-height: 1.5;
+    }
   }
 
   .login-form {

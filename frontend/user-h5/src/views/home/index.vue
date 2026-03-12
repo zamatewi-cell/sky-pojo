@@ -9,6 +9,20 @@
       </div>
     </section>
 
+    <section class="coupon-hero">
+      <div class="coupon-copy">
+        <span class="eyebrow">福利中心</span>
+        <h2>先领券，再下单更划算</h2>
+        <p>新客券、满减券、夜宵折扣券都放在领券中心。领取后，满足门槛会在结算页自动可选。</p>
+      </div>
+      <div class="coupon-meta">
+        <div class="coupon-tags">
+          <span v-for="item in couponHighlights" :key="item" class="coupon-tag">{{ item }}</span>
+        </div>
+        <el-button type="primary" class="coupon-button" @click="goToCouponCenter">去领券</el-button>
+      </div>
+    </section>
+
     <section class="section">
       <div class="section-head">
         <h2>推荐商品</h2>
@@ -16,7 +30,7 @@
       </div>
       <div v-if="recommendProducts.length > 0" class="product-grid">
         <div v-for="item in recommendProducts" :key="item.id" class="product-card">
-          <img :src="item.image || defaultImage" :alt="item.name" />
+          <img :src="item.image || defaultImage" :alt="item.name" @error="handleImageError" />
           <div class="content">
             <h3>{{ item.name }}</h3>
             <p>{{ item.description || '人气推荐，放心下单' }}</p>
@@ -37,7 +51,7 @@
       </div>
       <div v-if="newProducts.length > 0" class="product-grid small">
         <div v-for="item in newProducts" :key="item.id" class="product-card">
-          <img :src="item.image || defaultImage" :alt="item.name" />
+          <img :src="item.image || defaultImage" :alt="item.name" @error="handleImageError" />
           <div class="content">
             <h3>{{ item.name }}</h3>
             <div class="meta">
@@ -83,6 +97,7 @@ import { getNewProducts, getRecommendProducts } from '@/api/product'
 import { addToCart as addToCartApi } from '@/api/cart'
 import { useUserStore } from '@/store/modules/user'
 import { showRequestError } from '@/utils/request-error'
+import productPlaceholder from '@/assets/images/product-placeholder.svg'
 
 interface ProductItem {
   id: number
@@ -98,7 +113,8 @@ const userStore = useUserStore()
 const recommendProducts = ref<ProductItem[]>([])
 const newProducts = ref<ProductItem[]>([])
 
-const defaultImage = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&auto=format&fit=crop'
+const defaultImage = productPlaceholder
+const couponHighlights = ['满39减6', '满59减12', '夜宵85折', '甜品满25减5']
 
 const fallbackProducts: ProductItem[] = [
   { id: 9001, name: '黑椒牛肉饭', description: '牛肉嫩滑，酱香浓郁', price: 26, image: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=400&auto=format&fit=crop' },
@@ -149,7 +165,26 @@ const addToCart = async (item: ProductItem) => {
   }
 }
 
+const handleImageError = (event: Event) => {
+  const target = event.target as HTMLImageElement | null
+  if (!target || target.dataset.fallbackApplied === 'true') {
+    return
+  }
+
+  target.dataset.fallbackApplied = 'true'
+  target.src = defaultImage
+}
+
 const goToReservation = () => router.push('/reservation')
+const goToCouponCenter = () => {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('登录后即可领取优惠券')
+    router.push('/login')
+    return
+  }
+
+  router.push('/coupon')
+}
 const goToMenu = () => router.push('/menu')
 const goToCart = () => router.push('/cart')
 const goToOrder = () => router.push('/order')
@@ -171,6 +206,18 @@ onMounted(() => {
   padding: 36px 16px;
   background: linear-gradient(135deg, #ff6b35 0%, #ff914d 100%);
   color: $white;
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto -60px -70px auto;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+  }
 
   h1 {
     margin: 0;
@@ -187,6 +234,73 @@ onMounted(() => {
     display: flex;
     gap: 10px;
   }
+}
+
+.coupon-hero {
+  margin: -14px 12px 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background:
+    linear-gradient(135deg, rgba(125, 76, 38, 0.96) 0%, rgba(198, 123, 92, 0.96) 58%, rgba(212, 196, 168, 0.96) 100%);
+  box-shadow: 0 16px 36px rgba(112, 65, 35, 0.16);
+  color: #fff7ef;
+}
+
+.coupon-copy {
+  h2 {
+    margin: 6px 0 8px;
+    font-size: 22px;
+    line-height: 1.2;
+  }
+
+  p {
+    margin: 0;
+    line-height: 1.6;
+    color: rgba(255, 247, 239, 0.88);
+  }
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 247, 239, 0.16);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.coupon-meta {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.coupon-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.coupon-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 247, 239, 0.16);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.coupon-button {
+  flex-shrink: 0;
+  border: none;
+  background: #fff7ef;
+  color: #8b4513;
 }
 
 .section {
@@ -234,7 +348,11 @@ onMounted(() => {
   img {
     width: 100%;
     height: 110px;
-    object-fit: cover;
+    box-sizing: border-box;
+    padding: 8px;
+    object-fit: contain;
+    object-position: center;
+    background: linear-gradient(180deg, #fff9f2 0%, #fff4ea 100%);
     display: block;
   }
 
@@ -297,6 +415,17 @@ onMounted(() => {
   &.active,
   &:hover {
     color: $primary-color;
+  }
+}
+
+@media (max-width: 640px) {
+  .coupon-meta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .coupon-button {
+    width: 100%;
   }
 }
 </style>

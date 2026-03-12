@@ -19,8 +19,9 @@ public interface ProductMapper extends BaseMapper<Product> {
     /**
      * 根据ID查询商品详情（包含分类名称）
      */
-    @Select("SELECT p.*, c.name as category_name FROM product p " +
+    @Select("SELECT p.*, c.name as category_name, m.name as merchant_name FROM product p " +
             "LEFT JOIN category c ON p.category_id = c.id " +
+            "LEFT JOIN merchant m ON p.merchant_id = m.id " +
             "WHERE p.id = #{id} AND p.is_deleted = 0")
     ProductVO selectProductVOById(Long id);
 

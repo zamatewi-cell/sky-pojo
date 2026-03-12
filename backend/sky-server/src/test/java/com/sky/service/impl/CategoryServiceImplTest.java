@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -80,6 +81,48 @@ class CategoryServiceImplTest {
     }
 
     @Test
+    void updateCategoryShouldPersistAndInvalidateCaches() {
+        CategoryDTO categoryDTO = new CategoryDTO();
+        categoryDTO.setId(12L);
+        categoryDTO.setMerchantId(13L);
+        categoryDTO.setName("Cold Drinks");
+        categoryDTO.setSort(3);
+
+        when(categoryMapper.updateById(any(Category.class))).thenReturn(1);
+
+        Result<Void> result = categoryService.updateCategory(categoryDTO);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<Category> captor = ArgumentCaptor.forClass(Category.class);
+        verify(categoryMapper).updateById(captor.capture());
+        Category updatedCategory = captor.getValue();
+        Assertions.assertEquals(12L, updatedCategory.getId());
+        Assertions.assertEquals(13L, updatedCategory.getMerchantId());
+        Assertions.assertEquals("Cold Drinks", updatedCategory.getName());
+        Assertions.assertEquals(3, updatedCategory.getSort());
+        Assertions.assertNotNull(updatedCategory.getUpdateTime());
+
+        verify(redisUtil).delete(RedisConstant.CATEGORY_CACHE_KEY + 12L);
+        verify(redisUtil).delete(RedisConstant.CATEGORY_LIST_CACHE_KEY + 13L);
+    }
+
+    @Test
+    void updateCategoryShouldSkipMerchantCacheInvalidationWhenMerchantIdMissing() {
+        CategoryDTO categoryDTO = new CategoryDTO();
+        categoryDTO.setId(14L);
+        categoryDTO.setName("No Merchant");
+
+        when(categoryMapper.updateById(any(Category.class))).thenReturn(1);
+
+        Result<Void> result = categoryService.updateCategory(categoryDTO);
+
+        Assertions.assertEquals(200, result.getCode());
+        verify(redisUtil).delete(RedisConstant.CATEGORY_CACHE_KEY + 14L);
+        verify(redisUtil, times(1)).delete(anyString());
+    }
+
+    @Test
     void deleteCategoryShouldRejectWhenProductsStillExist() {
         when(productMapper.selectCount(any())).thenReturn(2L);
 
@@ -88,6 +131,39 @@ class CategoryServiceImplTest {
         Assertions.assertEquals(500, result.getCode());
         verify(categoryMapper, never()).selectById(anyLong());
         verify(categoryMapper, never()).updateById(any(Category.class));
+    }
+
+    @Test
+    void deleteCategoryShouldReturnErrorWhenCategoryMissing() {
+        when(productMapper.selectCount(any())).thenReturn(0L);
+        when(categoryMapper.selectById(102L)).thenReturn(null);
+
+        Result<Void> result = categoryService.deleteCategory(102L);
+
+        Assertions.assertEquals(500, result.getCode());
+        verify(categoryMapper, never()).updateById(any(Category.class));
+        verify(redisUtil, never()).delete(anyString());
+    }
+
+    @Test
+    void deleteCategoryShouldSoftDeleteAndInvalidateCategoryCache() {
+        Category category = buildCategory(103L, null, "Soft Delete");
+        when(productMapper.selectCount(any())).thenReturn(0L);
+        when(categoryMapper.selectById(103L)).thenReturn(category);
+        when(categoryMapper.updateById(any(Category.class))).thenReturn(1);
+
+        Result<Void> result = categoryService.deleteCategory(103L);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<Category> captor = ArgumentCaptor.forClass(Category.class);
+        verify(categoryMapper).updateById(captor.capture());
+        Category deletedCategory = captor.getValue();
+        Assertions.assertEquals(1, deletedCategory.getIsDeleted());
+        Assertions.assertNotNull(deletedCategory.getUpdateTime());
+
+        verify(redisUtil).delete(RedisConstant.CATEGORY_CACHE_KEY + 103L);
+        verify(redisUtil, times(1)).delete(anyString());
     }
 
     @Test
@@ -121,6 +197,49 @@ class CategoryServiceImplTest {
     }
 
     @Test
+    void getCategoryByIdShouldReturnErrorWhenCategoryMissing() {
+        String cacheKey = RedisConstant.CATEGORY_CACHE_KEY + 203L;
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(categoryMapper.selectById(203L)).thenReturn(null);
+
+        Result<CategoryVO> result = categoryService.getCategoryById(203L);
+
+        Assertions.assertEquals(500, result.getCode());
+        verify(redisUtil, never()).set(eq(cacheKey), any(), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void getCategoryByIdShouldReturnErrorWhenCategoryDeleted() {
+        String cacheKey = RedisConstant.CATEGORY_CACHE_KEY + 204L;
+        Category category = buildCategory(204L, 24L, "Deleted Category");
+        category.setIsDeleted(1);
+
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(categoryMapper.selectById(204L)).thenReturn(category);
+
+        Result<CategoryVO> result = categoryService.getCategoryById(204L);
+
+        Assertions.assertEquals(500, result.getCode());
+        verify(redisUtil, never()).set(eq(cacheKey), any(), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void listByMerchantIdShouldReturnCachedList() {
+        Long merchantId = 32L;
+        String cacheKey = RedisConstant.CATEGORY_LIST_CACHE_KEY + merchantId;
+        List<CategoryVO> cachedList = List.of(buildCategoryVO(320L, merchantId, "Cached List"));
+        when(redisUtil.get(cacheKey)).thenReturn(JSON.toJSONString(cachedList));
+
+        Result<List<CategoryVO>> result = categoryService.listByMerchantId(merchantId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals(1, result.getData().size());
+        Assertions.assertEquals("Cached List", result.getData().get(0).getName());
+        verify(categoryMapper, never()).selectList(any());
+    }
+
+    @Test
     void listByMerchantIdShouldFallbackWhenSortQueryFails() {
         Long merchantId = 33L;
         String cacheKey = RedisConstant.CATEGORY_LIST_CACHE_KEY + merchantId;
@@ -139,6 +258,37 @@ class CategoryServiceImplTest {
         Assertions.assertEquals("Fallback Category", result.getData().get(0).getName());
         verify(categoryMapper, times(2)).selectList(any());
         verify(redisUtil).set(eq(cacheKey), any(), eq(RedisConstant.CATEGORY_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listByMerchantIdShouldReturnEmptyListWhenMapperReturnsNull() {
+        Long merchantId = 34L;
+        String cacheKey = RedisConstant.CATEGORY_LIST_CACHE_KEY + merchantId;
+
+        when(redisUtil.get(cacheKey)).thenReturn(null);
+        when(categoryMapper.selectList(any())).thenReturn(null);
+
+        Result<List<CategoryVO>> result = categoryService.listByMerchantId(merchantId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
+        verify(redisUtil).set(eq(cacheKey), any(), eq(RedisConstant.CATEGORY_CACHE_TTL), eq(TimeUnit.MINUTES));
+    }
+
+    @Test
+    void listByMerchantIdShouldReturnEmptyListWhenUnexpectedExceptionOccurs() {
+        Long merchantId = 35L;
+        String cacheKey = RedisConstant.CATEGORY_LIST_CACHE_KEY + merchantId;
+
+        when(redisUtil.get(cacheKey)).thenThrow(new SilentRuntimeException("redis down"));
+
+        Result<List<CategoryVO>> result = categoryService.listByMerchantId(merchantId);
+
+        Assertions.assertEquals(200, result.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
+        verify(redisUtil, never()).set(eq(cacheKey), any(), anyLong(), any(TimeUnit.class));
     }
 
     @Test
@@ -161,6 +311,17 @@ class CategoryServiceImplTest {
 
         verify(redisUtil).delete(RedisConstant.CATEGORY_CACHE_KEY + 401L);
         verify(redisUtil).delete(RedisConstant.CATEGORY_LIST_CACHE_KEY + 41L);
+    }
+
+    @Test
+    void updateStatusShouldReturnErrorWhenCategoryMissing() {
+        when(categoryMapper.selectById(402L)).thenReturn(null);
+
+        Result<Void> result = categoryService.updateStatus(402L, 0);
+
+        Assertions.assertEquals(500, result.getCode());
+        verify(categoryMapper, never()).updateById(any(Category.class));
+        verify(redisUtil, never()).delete(anyString());
     }
 
     private Category buildCategory(Long id, Long merchantId, String name) {

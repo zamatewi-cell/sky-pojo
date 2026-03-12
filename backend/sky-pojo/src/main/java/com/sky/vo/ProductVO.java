@@ -22,6 +22,8 @@ public class ProductVO implements Serializable {
 
     private String categoryName;
 
+    private String merchantName;
+
     private String name;
 
     private String description;

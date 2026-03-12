@@ -34,13 +34,14 @@ class AdminMerchantControllerTest {
 
     private final com.sky.mapper.MerchantMapper merchantMapper = Mockito.mock(com.sky.mapper.MerchantMapper.class);
 
+    private AdminMerchantController controller;
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
     private LocalValidatorFactoryBean validator;
 
     @BeforeEach
     void setUp() {
-        AdminMerchantController controller = new AdminMerchantController();
+        controller = new AdminMerchantController();
         ReflectionTestUtils.setField(controller, "merchantMapper", merchantMapper);
 
         validator = new LocalValidatorFactoryBean();
@@ -81,6 +82,60 @@ class AdminMerchantControllerTest {
     }
 
     @Test
+    void listShouldClampPagingAndIgnoreBlankKeyword() {
+        Page<Merchant> pageData = new Page<>(1, 100);
+        pageData.setRecords(List.of(merchant(4199L, "Clamp Merchant", 1, 0)));
+        pageData.setTotal(1L);
+        when(merchantMapper.selectPage(any(Page.class), any())).thenReturn(pageData);
+
+        var result = controller.list("   ", 0L, 500L);
+
+        assertThat(result.getData().getPage()).isEqualTo(1L);
+        assertThat(result.getData().getPageSize()).isEqualTo(100L);
+
+        ArgumentCaptor<Page<Merchant>> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        verify(merchantMapper).selectPage(pageCaptor.capture(), any());
+        assertThat(pageCaptor.getValue().getCurrent()).isEqualTo(1L);
+        assertThat(pageCaptor.getValue().getSize()).isEqualTo(100L);
+    }
+
+    @Test
+    void listShouldUseFallbackPagingWhenInputsAreNull() {
+        Page<Merchant> pageData = new Page<>(1, 10);
+        pageData.setRecords(List.of(merchant(4200L, "Null Paging Merchant", 1, 0)));
+        pageData.setTotal(1L);
+        when(merchantMapper.selectPage(any(Page.class), any())).thenReturn(pageData);
+
+        var result = controller.list("Sky", null, null);
+
+        assertThat(result.getData().getPage()).isEqualTo(1L);
+        assertThat(result.getData().getPageSize()).isEqualTo(10L);
+
+        ArgumentCaptor<Page<Merchant>> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        verify(merchantMapper).selectPage(pageCaptor.capture(), any());
+        assertThat(pageCaptor.getValue().getCurrent()).isEqualTo(1L);
+        assertThat(pageCaptor.getValue().getSize()).isEqualTo(10L);
+    }
+
+    @Test
+    void listShouldUseMinimumPageSizeWhenValueIsBelowOne() {
+        Page<Merchant> pageData = new Page<>(3, 10);
+        pageData.setRecords(List.of(merchant(4202L, "Small PageSize Merchant", 1, 0)));
+        pageData.setTotal(1L);
+        when(merchantMapper.selectPage(any(Page.class), any())).thenReturn(pageData);
+
+        var result = controller.list("Sky", 3L, 0L);
+
+        assertThat(result.getData().getPage()).isEqualTo(3L);
+        assertThat(result.getData().getPageSize()).isEqualTo(10L);
+
+        ArgumentCaptor<Page<Merchant>> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        verify(merchantMapper).selectPage(pageCaptor.capture(), any());
+        assertThat(pageCaptor.getValue().getCurrent()).isEqualTo(3L);
+        assertThat(pageCaptor.getValue().getSize()).isEqualTo(10L);
+    }
+
+    @Test
     void listShouldUseDefaultPagingValues() throws Exception {
         Page<Merchant> pageData = new Page<>(1, 10);
         pageData.setRecords(List.of(merchant(4201L, "Demo Merchant", 1, 0)));
@@ -103,6 +158,16 @@ class AdminMerchantControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(4301))
                 .andExpect(jsonPath("$.data.name").value("Demo Merchant"));
+    }
+
+    @Test
+    void getByIdShouldReturnBusinessErrorWhenDeleted() throws Exception {
+        when(merchantMapper.selectById(4303L)).thenReturn(merchant(4303L, "Deleted Merchant", 1, 1));
+
+        mockMvc.perform(get("/admin/merchant/4303"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value(MessageConstant.MERCHANT_NOT_FOUND));
     }
 
     @Test
@@ -137,6 +202,27 @@ class AdminMerchantControllerTest {
         assertThat(inserted.getDistrict()).isEmpty();
         assertThat(inserted.getStatus()).isEqualTo(1);
         assertThat(inserted.getIsDeleted()).isEqualTo(0);
+    }
+
+    @Test
+    void updateShouldReplaceLogoWhenProvided() throws Exception {
+        Merchant existing = merchant(4402L, "Demo Merchant", 1, 0);
+        existing.setLogo("https://example.test/old-logo.png");
+        when(merchantMapper.selectById(4402L)).thenReturn(existing);
+
+        AdminMerchantDTO dto = merchantDto(4402L, "Updated Merchant", "13900000002", "New Road 2", " https://example.test/new-logo.png ", "  Next  ");
+
+        mockMvc.perform(put("/admin/merchant")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        ArgumentCaptor<Merchant> merchantCaptor = ArgumentCaptor.forClass(Merchant.class);
+        verify(merchantMapper).updateById(merchantCaptor.capture());
+        Merchant updated = merchantCaptor.getValue();
+        assertThat(updated.getLogo()).isEqualTo("https://example.test/new-logo.png");
+        assertThat(updated.getDescription()).isEqualTo("Next");
     }
 
     @Test
@@ -189,6 +275,11 @@ class AdminMerchantControllerTest {
         ArgumentCaptor<Merchant> merchantCaptor = ArgumentCaptor.forClass(Merchant.class);
         verify(merchantMapper).updateById(merchantCaptor.capture());
         assertThat(merchantCaptor.getValue().getStatus()).isEqualTo(0);
+    }
+
+    @Test
+    void normalizeRequiredShouldReturnNullForNullInput() {
+        assertThat((String) ReflectionTestUtils.invokeMethod(controller, "normalizeRequired", new Object[]{null})).isNull();
     }
 
     private AdminMerchantDTO merchantDto(Long id, String name, String phone, String address, String logo, String description) {

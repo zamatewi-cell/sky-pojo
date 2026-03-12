@@ -1,16 +1,21 @@
 package com.sky.controller.admin;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sky.dto.ProductDTO;
+import com.sky.entity.Merchant;
+import com.sky.entity.Product;
 import com.sky.exception.BaseException;
 import com.sky.handler.GlobalExceptionHandler;
+import com.sky.mapper.MerchantMapper;
+import com.sky.mapper.ProductMapper;
 import com.sky.result.Result;
 import com.sky.service.ProductService;
 import com.sky.vo.ProductVO;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -22,6 +27,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -35,6 +41,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminProductControllerTest {
 
     private final ProductService productService = Mockito.mock(ProductService.class);
+    private final ProductMapper productMapper = Mockito.mock(ProductMapper.class);
+    private final MerchantMapper merchantMapper = Mockito.mock(MerchantMapper.class);
 
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
@@ -44,6 +52,8 @@ class AdminProductControllerTest {
     void setUp() {
         AdminProductController controller = new AdminProductController();
         ReflectionTestUtils.setField(controller, "productService", productService);
+        ReflectionTestUtils.setField(controller, "productMapper", productMapper);
+        ReflectionTestUtils.setField(controller, "merchantMapper", merchantMapper);
 
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
@@ -56,11 +66,6 @@ class AdminProductControllerTest {
                 .setValidator(validator)
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
                 .build();
-    }
-
-    @AfterEach
-    void tearDown() {
-        validator.close();
     }
 
     @Test
@@ -125,17 +130,53 @@ class AdminProductControllerTest {
     }
 
     @Test
-    void listByMerchantIdShouldReturnCollection() throws Exception {
-        when(productService.listByMerchantId(25L)).thenReturn(Result.success(List.of(
-                productVo(2501L, "Noodle"),
-                productVo(2502L, "Soup")
-        )));
+    void listShouldReturnPagedProductsWithMerchantName() throws Exception {
+        Page<Product> pageData = new Page<>(2, 1);
+        pageData.setRecords(List.of(productEntity(2501L, 25L, "Noodle")));
+        pageData.setTotal(3L);
 
-        mockMvc.perform(get("/admin/product/list").param("merchantId", "25"))
+        when(productMapper.selectPage(any(Page.class), any())).thenReturn(pageData);
+        when(merchantMapper.selectBatchIds(List.of(25L))).thenReturn(List.of(merchant(25L, "Sky Demo Kitchen")));
+
+        mockMvc.perform(get("/admin/product/list")
+                        .param("keyword", "Noodle")
+                        .param("page", "2")
+                        .param("pageSize", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data[0].id").value(2501))
-                .andExpect(jsonPath("$.data[1].name").value("Soup"));
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.pageSize").value(1))
+                .andExpect(jsonPath("$.data.list[0].id").value(2501))
+                .andExpect(jsonPath("$.data.list[0].name").value("Noodle"))
+                .andExpect(jsonPath("$.data.list[0].merchantName").value("Sky Demo Kitchen"));
+
+        ArgumentCaptor<Page<Product>> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        verify(productMapper).selectPage(pageCaptor.capture(), any());
+        assertThat(pageCaptor.getValue().getCurrent()).isEqualTo(2L);
+        assertThat(pageCaptor.getValue().getSize()).isEqualTo(1L);
+    }
+
+    @Test
+    void listShouldUseDefaultPagingWhenInputMissing() {
+        Page<Product> pageData = new Page<>(1, 10);
+        pageData.setRecords(List.of(productEntity(2502L, 26L, "Soup")));
+        pageData.setTotal(1L);
+
+        when(productMapper.selectPage(any(Page.class), any())).thenReturn(pageData);
+        when(merchantMapper.selectBatchIds(List.of(26L))).thenReturn(List.of(merchant(26L, "Merchant 26")));
+
+        var result = new AdminProductController();
+        ReflectionTestUtils.setField(result, "productService", productService);
+        ReflectionTestUtils.setField(result, "productMapper", productMapper);
+        ReflectionTestUtils.setField(result, "merchantMapper", merchantMapper);
+
+        var response = result.list(null, "  ", null, null);
+
+        assertThat(response.getData().getPage()).isEqualTo(1L);
+        assertThat(response.getData().getPageSize()).isEqualTo(10L);
+        assertThat(response.getData().getList()).hasSize(1);
+        assertThat(response.getData().getList().get(0).getMerchantName()).isEqualTo("Merchant 26");
     }
 
     @Test
@@ -172,10 +213,21 @@ class AdminProductControllerTest {
     }
 
     @Test
-    void updateHotShouldMapBusinessExceptionThroughAdvice() throws Exception {
-        when(productService.updateHot(2901L, 0)).thenThrow(new BaseException("cannot mark hot"));
+    void updateHotShouldDelegateParams() throws Exception {
+        when(productService.updateHot(2901L, 1)).thenReturn(Result.success());
 
-        mockMvc.perform(put("/admin/product/hot/2901").param("isHot", "0"))
+        mockMvc.perform(put("/admin/product/hot/2901").param("isHot", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(productService).updateHot(2901L, 1);
+    }
+
+    @Test
+    void updateHotShouldMapBusinessExceptionThroughAdvice() throws Exception {
+        when(productService.updateHot(2902L, 0)).thenThrow(new BaseException("cannot mark hot"));
+
+        mockMvc.perform(put("/admin/product/hot/2902").param("isHot", "0"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("cannot mark hot"))
@@ -210,5 +262,26 @@ class AdminProductControllerTest {
         vo.setStock(50);
         vo.setStatus(1);
         return vo;
+    }
+
+    private Product productEntity(Long id, Long merchantId, String name) {
+        Product product = new Product();
+        product.setId(id);
+        product.setMerchantId(merchantId);
+        product.setCategoryId(2101L);
+        product.setName(name);
+        product.setDescription(name + " desc");
+        product.setPrice(new BigDecimal("19.90"));
+        product.setStock(50);
+        product.setStatus(1);
+        product.setIsDeleted(0);
+        return product;
+    }
+
+    private Merchant merchant(Long id, String name) {
+        Merchant merchant = new Merchant();
+        merchant.setId(id);
+        merchant.setName(name);
+        return merchant;
     }
 }

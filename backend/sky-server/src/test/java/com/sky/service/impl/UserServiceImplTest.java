@@ -10,6 +10,9 @@ import com.sky.entity.User;
 import com.sky.exception.BaseException;
 import com.sky.mapper.UserMapper;
 import com.sky.result.Result;
+import com.sky.security.AuthFailureTracker;
+import com.sky.utils.JwtUtil;
+import com.sky.utils.PasswordUtil;
 import com.sky.vo.UserLoginVO;
 import com.sky.vo.UserVO;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +46,9 @@ class UserServiceImplTest {
     @Mock
     private UserMapper userMapper;
 
+    @Mock
+    private AuthFailureTracker authFailureTracker;
+
     @TempDir
     Path tempDir;
 
@@ -52,6 +58,7 @@ class UserServiceImplTest {
     void setUp() {
         userService = new UserServiceImpl();
         ReflectionTestUtils.setField(userService, "userMapper", userMapper);
+        ReflectionTestUtils.setField(userService, "authFailureTracker", authFailureTracker);
         ReflectionTestUtils.setField(userService, "uploadPath", tempDir.toString());
         ReflectionTestUtils.setField(userService, "uploadUrlPrefix", "/upload/avatar");
     }
@@ -88,10 +95,8 @@ class UserServiceImplTest {
         User savedUser = userCaptor.getValue();
         Assertions.assertEquals("new-user", savedUser.getUsername());
         Assertions.assertEquals("13800000000", savedUser.getPhone());
-        Assertions.assertEquals(
-                DigestUtils.md5DigestAsHex("plain-pass".getBytes(StandardCharsets.UTF_8)),
-                savedUser.getPassword()
-        );
+        Assertions.assertTrue(PasswordUtil.matches("plain-pass", savedUser.getPassword()));
+        Assertions.assertFalse(PasswordUtil.needsUpgrade(savedUser.getPassword()));
         Assertions.assertEquals(1, savedUser.getLevel());
         Assertions.assertEquals(0, savedUser.getPoints());
         Assertions.assertEquals(1, savedUser.getStatus());
@@ -129,7 +134,7 @@ class UserServiceImplTest {
     }
 
     @Test
-    void loginShouldReturnTokenAndUpdateLastLoginTime() {
+    void loginShouldUpgradeLegacyPasswordAndReturnToken() {
         UserLoginDTO loginDTO = new UserLoginDTO();
         loginDTO.setUsername("13800000003");
         loginDTO.setPassword("plain-pass");
@@ -149,10 +154,36 @@ class UserServiceImplTest {
         Assertions.assertEquals("Login User", result.getNickname());
         Assertions.assertEquals(StatusConstant.USER_LEVEL_GOLD, result.getLevel());
         Assertions.assertNotNull(result.getToken());
+        Assertions.assertEquals("user", JwtUtil.getRole(result.getToken()));
+        verify(authFailureTracker).assertNotLocked("user", "13800000003");
+        verify(authFailureTracker).recordSuccess("user", "13800000003");
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userMapper).updateById(userCaptor.capture());
         Assertions.assertNotNull(userCaptor.getValue().getLastLoginTime());
+        Assertions.assertTrue(PasswordUtil.matches("plain-pass", userCaptor.getValue().getPassword()));
+        Assertions.assertFalse(PasswordUtil.needsUpgrade(userCaptor.getValue().getPassword()));
+    }
+
+    @Test
+    void loginShouldKeepModernPasswordHashWithoutRehashing() {
+        UserLoginDTO loginDTO = new UserLoginDTO();
+        loginDTO.setUsername("modern-user");
+        loginDTO.setPassword("plain-pass");
+
+        User persistedUser = buildUser(912L, "modern-user");
+        String hashedPassword = PasswordUtil.hashPassword("plain-pass");
+        persistedUser.setPassword(hashedPassword);
+        persistedUser.setStatus(StatusConstant.ENABLE);
+
+        when(userMapper.selectOne(any())).thenReturn(persistedUser);
+
+        UserLoginVO result = userService.login(loginDTO);
+
+        Assertions.assertEquals(912L, result.getId());
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).updateById(userCaptor.capture());
+        Assertions.assertEquals(hashedPassword, userCaptor.getValue().getPassword());
     }
 
     @Test
@@ -164,6 +195,8 @@ class UserServiceImplTest {
         when(userMapper.selectOne(any())).thenReturn(null);
 
         Assertions.assertThrows(BaseException.class, () -> userService.login(loginDTO));
+        verify(authFailureTracker).assertNotLocked("user", "missing");
+        verify(authFailureTracker).recordFailure("user", "missing");
         verify(userMapper, never()).updateById(any(User.class));
     }
 
@@ -180,6 +213,8 @@ class UserServiceImplTest {
         when(userMapper.selectOne(any())).thenReturn(persistedUser);
 
         Assertions.assertThrows(BaseException.class, () -> userService.login(loginDTO));
+        verify(authFailureTracker).assertNotLocked("user", "existing");
+        verify(authFailureTracker).recordFailure("user", "existing");
         verify(userMapper, never()).updateById(any(User.class));
     }
 
@@ -196,6 +231,7 @@ class UserServiceImplTest {
         when(userMapper.selectOne(any())).thenReturn(persistedUser);
 
         Assertions.assertThrows(BaseException.class, () -> userService.login(loginDTO));
+        verify(authFailureTracker).assertNotLocked("user", "disabled");
         verify(userMapper, never()).updateById(any(User.class));
     }
 
@@ -316,6 +352,34 @@ class UserServiceImplTest {
     }
 
     @Test
+    void updateUserInfoByIdShouldOverwriteAvatarAndPhoneWhenProvided() {
+        Long userId = 9101L;
+        User persistedUser = buildUser(userId, "patch-user-avatar");
+        persistedUser.setNickname("Original Nick");
+        persistedUser.setPhone("13800000011");
+        persistedUser.setAvatar("/avatar/original.png");
+        persistedUser.setGender(1);
+        when(userMapper.selectById(userId)).thenReturn(persistedUser);
+
+        UserUpdateDTO updateDTO = new UserUpdateDTO();
+        updateDTO.setAvatar("/avatar/replaced.png");
+        updateDTO.setPhone("13900000011");
+
+        Result<Void> result = userService.updateUserInfo(userId, updateDTO);
+
+        Assertions.assertEquals(200, result.getCode());
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).updateById(userCaptor.capture());
+        User updatedUser = userCaptor.getValue();
+        Assertions.assertEquals("Original Nick", updatedUser.getNickname());
+        Assertions.assertEquals("/avatar/replaced.png", updatedUser.getAvatar());
+        Assertions.assertEquals("13900000011", updatedUser.getPhone());
+        Assertions.assertEquals(1, updatedUser.getGender());
+        Assertions.assertNotNull(updatedUser.getUpdateTime());
+    }
+
+    @Test
     void updateUserInfoByIdShouldReturnErrorWhenMissing() {
         Long userId = 911L;
         when(userMapper.selectById(userId)).thenReturn(null);
@@ -347,10 +411,8 @@ class UserServiceImplTest {
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userMapper).updateById(userCaptor.capture());
         User updatedUser = userCaptor.getValue();
-        Assertions.assertEquals(
-                DigestUtils.md5DigestAsHex("new-pass".getBytes(StandardCharsets.UTF_8)),
-                updatedUser.getPassword()
-        );
+        Assertions.assertTrue(PasswordUtil.matches("new-pass", updatedUser.getPassword()));
+        Assertions.assertFalse(PasswordUtil.needsUpgrade(updatedUser.getPassword()));
         Assertions.assertNotNull(updatedUser.getUpdateTime());
     }
 
@@ -418,7 +480,7 @@ class UserServiceImplTest {
 
         when(userMapper.selectById(userId)).thenReturn(user);
 
-        byte[] content = "avatar-bytes".getBytes(StandardCharsets.UTF_8);
+        byte[] content = pngBytes();
         String base64Image = "data:image/png;base64," + Base64.getEncoder().encodeToString(content);
 
         Result<String> result = userService.updateAvatar(userId, base64Image);
@@ -480,23 +542,85 @@ class UserServiceImplTest {
     }
 
     @Test
-    void updateAvatarShouldAcceptPlainBase64AndFallbackToDefaultPrefix() throws Exception {
-        Long userId = 805L;
-        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user"));
-        ReflectionTestUtils.setField(userService, "uploadUrlPrefix", " ");
+    void updateAvatarShouldAcceptJpegDataUri() throws Exception {
+        Long userId = 8041L;
+        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user-jpeg"));
 
-        byte[] content = "plain-base64-avatar".getBytes(StandardCharsets.UTF_8);
-        String base64Image = Base64.getEncoder().encodeToString(content);
+        byte[] content = jpegBytes();
+        String base64Image = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(content);
 
         Result<String> result = userService.updateAvatar(userId, base64Image);
 
         Assertions.assertEquals(200, result.getCode());
-        Assertions.assertTrue(result.getData().startsWith("/upload/"));
-
         List<Path> files = Files.list(tempDir).toList();
         Assertions.assertEquals(1, files.size());
         Assertions.assertTrue(files.get(0).getFileName().toString().endsWith(".jpg"));
         Assertions.assertArrayEquals(content, Files.readAllBytes(files.get(0)));
+    }
+
+    @Test
+    void updateAvatarShouldAcceptJpgDataUriAlias() throws Exception {
+        Long userId = 80411L;
+        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user-jpg"));
+
+        byte[] content = jpegBytes();
+        String base64Image = "data:image/jpg;base64," + Base64.getEncoder().encodeToString(content);
+
+        Result<String> result = userService.updateAvatar(userId, base64Image);
+
+        Assertions.assertEquals(200, result.getCode());
+        List<Path> files = Files.list(tempDir).toList();
+        Assertions.assertEquals(1, files.size());
+        Assertions.assertTrue(files.get(0).getFileName().toString().endsWith(".jpg"));
+        Assertions.assertArrayEquals(content, Files.readAllBytes(files.get(0)));
+    }
+
+    @Test
+    void updateAvatarShouldAcceptWebpDataUri() throws Exception {
+        Long userId = 8042L;
+        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user-webp"));
+
+        byte[] content = webpBytes();
+        String base64Image = "data:image/webp;base64," + Base64.getEncoder().encodeToString(content);
+
+        Result<String> result = userService.updateAvatar(userId, base64Image);
+
+        Assertions.assertEquals(200, result.getCode());
+        List<Path> files = Files.list(tempDir).toList();
+        Assertions.assertEquals(1, files.size());
+        Assertions.assertTrue(files.get(0).getFileName().toString().endsWith(".webp"));
+        Assertions.assertArrayEquals(content, Files.readAllBytes(files.get(0)));
+    }
+
+    @Test
+    void updateAvatarShouldAcceptGifDataUri() throws Exception {
+        Long userId = 8043L;
+        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user-gif"));
+
+        byte[] content = gifBytes();
+        String base64Image = "data:image/gif;base64," + Base64.getEncoder().encodeToString(content);
+
+        Result<String> result = userService.updateAvatar(userId, base64Image);
+
+        Assertions.assertEquals(200, result.getCode());
+        List<Path> files = Files.list(tempDir).toList();
+        Assertions.assertEquals(1, files.size());
+        Assertions.assertTrue(files.get(0).getFileName().toString().endsWith(".gif"));
+        Assertions.assertArrayEquals(content, Files.readAllBytes(files.get(0)));
+    }
+
+    @Test
+    void updateAvatarShouldRejectPlainBase64WithoutDataUrl() {
+        Long userId = 805L;
+        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user"));
+
+        byte[] content = pngBytes();
+        String base64Image = Base64.getEncoder().encodeToString(content);
+
+        Result<String> result = userService.updateAvatar(userId, base64Image);
+
+        Assertions.assertEquals(500, result.getCode());
+        verify(userMapper, never()).updateById(any(User.class));
     }
 
     @Test
@@ -547,6 +671,19 @@ class UserServiceImplTest {
     }
 
     @Test
+    void updateAvatarShouldRejectSignatureMismatch() {
+        Long userId = 8091L;
+        when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user"));
+
+        String base64Image = "data:image/png;base64," + Base64.getEncoder().encodeToString(jpegBytes());
+
+        Result<String> result = userService.updateAvatar(userId, base64Image);
+
+        Assertions.assertEquals(500, result.getCode());
+        verify(userMapper, never()).updateById(any(User.class));
+    }
+
+    @Test
     void updateAvatarShouldReturnErrorWhenFileWriteFails() throws Exception {
         Long userId = 810L;
         when(userMapper.selectById(userId)).thenReturn(buildUser(userId, "avatar-user"));
@@ -555,7 +692,7 @@ class UserServiceImplTest {
         Files.writeString(blockedPath, "not-a-directory");
         ReflectionTestUtils.setField(userService, "uploadPath", blockedPath.toString());
 
-        String base64Image = "data:image/png;base64," + Base64.getEncoder().encodeToString("avatar".getBytes(StandardCharsets.UTF_8));
+        String base64Image = "data:image/png;base64," + Base64.getEncoder().encodeToString(pngBytes());
 
         Result<String> result = userService.updateAvatar(userId, base64Image);
 
@@ -573,6 +710,22 @@ class UserServiceImplTest {
         user.setLevel(StatusConstant.USER_LEVEL_NORMAL);
         user.setUpdateTime(LocalDateTime.now().minusDays(1));
         return user;
+    }
+
+    private byte[] pngBytes() {
+        return new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01};
+    }
+
+    private byte[] jpegBytes() {
+        return new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00};
+    }
+
+    private byte[] webpBytes() {
+        return new byte[]{0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56};
+    }
+
+    private byte[] gifBytes() {
+        return "GIF89a-avatar".getBytes(StandardCharsets.US_ASCII);
     }
 
     private String md5(String raw) {

@@ -1,5 +1,6 @@
 package com.sky.config;
 
+import com.sky.interceptor.AuthRateLimitInterceptor;
 import com.sky.interceptor.JwtTokenInterceptor;
 import com.sky.json.JacksonObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,9 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
     @Autowired
     private JwtTokenInterceptor jwtTokenInterceptor;
 
+    @Autowired
+    private AuthRateLimitInterceptor authRateLimitInterceptor;
+
     @Value("${sky.upload.path}")
     private String uploadPath;
 
@@ -38,6 +42,13 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         log.info("开始注册拦截器...");
+        registry.addInterceptor(authRateLimitInterceptor)
+                .addPathPatterns(
+                        "/user/login",
+                        "/user/register",
+                        "/admin/login",
+                        "/merchant/login"
+                );
         registry.addInterceptor(jwtTokenInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
@@ -52,8 +63,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                         "/webjars/**",
                         "/swagger-resources/**",
                         "/v3/api-docs/**",
-                        "/upload/**",
-                        "/common/**"
+                        "/upload/**"
                 );
     }
 

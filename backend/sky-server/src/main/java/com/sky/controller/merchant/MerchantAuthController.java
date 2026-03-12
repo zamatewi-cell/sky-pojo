@@ -1,8 +1,11 @@
 package com.sky.controller.merchant;
 
+import com.sky.constant.MessageConstant;
 import com.sky.context.BaseContext;
 import com.sky.dto.MerchantUpdateDTO;
 import com.sky.dto.UserLoginDTO;
+import com.sky.exception.BaseException;
+import com.sky.exception.RateLimitException;
 import com.sky.result.Result;
 import com.sky.service.BackofficeAuthService;
 import com.sky.vo.UserLoginVO;
@@ -33,7 +36,13 @@ public class MerchantAuthController {
     @PostMapping("/login")
     @Operation(summary = "商家端登录")
     public Result<UserLoginVO> login(@RequestBody @Validated UserLoginDTO userLoginDTO) {
-        return Result.success(backofficeAuthService.merchantLogin(userLoginDTO));
+        try {
+            return Result.success(backofficeAuthService.merchantLogin(userLoginDTO));
+        } catch (RateLimitException ex) {
+            throw ex;
+        } catch (BaseException ex) {
+            return Result.error(MessageConstant.LOGIN_FAILED);
+        }
     }
 
     @GetMapping("/info")

@@ -2,6 +2,7 @@ package com.sky.service.impl;
 
 import com.sky.dto.OrderSubmitDTO;
 import com.sky.entity.Coupon;
+import com.sky.entity.Merchant;
 import com.sky.entity.OrderDetail;
 import com.sky.entity.Orders;
 import com.sky.entity.Product;
@@ -252,6 +253,12 @@ class OrderServiceImplCouponEdgeTest {
         product.setStock(stock);
         product.setIsDeleted(0);
         when(productMapper.selectById(cartVO.getProductId())).thenReturn(product);
+
+        Merchant merchant = new Merchant();
+        merchant.setId(dto.getMerchantId());
+        merchant.setDeliveryFee(dto.getDeliveryFee());
+        merchant.setIsDeleted(0);
+        when(merchantMapper.selectById(dto.getMerchantId())).thenReturn(merchant);
     }
 
     private UserCoupon stubUserCoupon(Long userId, Long userCouponId, Long couponRecordId) {
